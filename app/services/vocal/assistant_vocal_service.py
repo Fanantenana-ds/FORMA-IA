@@ -144,6 +144,7 @@ class AssistantVocalService:
         owner: str = "internal",
         ecran_actuel: str | None = None,
         formation_code: str | None = None,
+        dashboard_stats: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         from app.services.vocal.business_context_service import concerns_market_results, explain_market
         if concerns_market_results(texte, ecran_actuel):
@@ -151,6 +152,31 @@ class AssistantVocalService:
             return {"intention": "question_rag", "confiance": 1.0, "parametres": {}, "prefill": {},
                     "parametres_manquants": [], "action_frontend": None, "conversation_id": conversation_id,
                     "suggestions": ["Quelle opportunité examiner en premier ?", "Pourquoi l'analyse est-elle partielle ?"], **explanation}
+        from app.services.dashboard_context_service import (
+            est_demande_explication_pipeline, est_question_dashboard,
+            expliquer_pipeline, resumer_tableau_de_bord,
+        )
+        if est_demande_explication_pipeline(texte):
+            displayed, spoken = expliquer_pipeline(dashboard_stats)
+            return {
+                "intention": "conversationnel", "confiance": 1.0, "parametres": {},
+                "parametres_manquants": [], "action_frontend": None, "prefill": {},
+                "conversation_id": conversation_id, "sources": [], "suggestions": [],
+                "texte_affiche": displayed, "texte_a_lire": spoken,
+                "etat": "explication_pipeline", "niveau_preuve": "regles_metier",
+            }
+        demande_lecture_dashboard = est_question_dashboard(texte) and any(
+            mot in texte.lower() for mot in ("explique", "interpr", "résume", "resume", "détaille", "detaille", "bilan", "comment va")
+        )
+        if demande_lecture_dashboard:
+            displayed, spoken = resumer_tableau_de_bord(dashboard_stats)
+            return {
+                "intention": "conversationnel", "confiance": 1.0, "parametres": {},
+                "parametres_manquants": [], "action_frontend": None, "prefill": {},
+                "conversation_id": conversation_id, "sources": [], "suggestions": [],
+                "texte_affiche": displayed, "texte_a_lire": spoken,
+                "etat": "synthese_tableau_bord", "niveau_preuve": "indicateurs_interface",
+            }
         sessions = [
             {key: item.get(key) for key in ("id", "titre", "code", "date_debut", "dates", "formation_code") if item.get(key) is not None}
             for item in (sessions_disponibles or [])[:50]
@@ -310,6 +336,16 @@ class AssistantVocalService:
 
         if intention == "conversationnel":
             resultat.update(etat="reponse_plateforme", niveau_preuve="connaissance_plateforme")
+            return resultat
+
+        if intention == "ouvrir_tableau_bord":
+            displayed, spoken = resumer_tableau_de_bord(dashboard_stats)
+            resultat.update(
+                texte_affiche=displayed,
+                texte_a_lire=spoken,
+                etat="tableau_bord_ouvert_synthetise",
+                niveau_preuve="indicateurs_interface" if dashboard_stats else "sans_source",
+            )
             return resultat
 
         if intention == "question_rag":

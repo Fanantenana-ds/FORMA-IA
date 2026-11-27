@@ -654,6 +654,14 @@ async def _stream_detection(min_score: int, limit: int, sync_backend: bool, owne
 
         rejets = 0
 
+        from app.services.veille.result_context_service import remember
+        remember(owner, {
+            "status": "success",
+            "opportunities": opportunites_filtrees,
+            "statistics": {"sources_analyzed": len(opportunites_filtrees), "below_min_score": 0},
+            "pending_sources": [],
+        })
+
         # 4. Stream les résultats un par un
         for opp in opportunites_filtrees:
             yield _sse("opportunite", {

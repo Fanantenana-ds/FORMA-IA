@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, ChevronDown, Mic, Send, Volume2, X, Zap } from 'lucide-react';
+import { Bot, Check, ChevronDown, Copy, FileText, Mic, Paperclip, Pause, Pencil, Play, RotateCcw, Send, Volume2, X, Zap } from 'lucide-react';
 import { apiService } from '../services/api';
-import { canAccessSection, type MenuSection, type Session, type UserRole } from '../types';
+import { canAccessSection, type MenuSection, type OpportuniteCRM, type Session, type UserRole } from '../types';
 import { saveVoiceActionContext } from '../services/voiceActionContext';
 
 type Props = {
   currentRole: UserRole;
   currentSection: MenuSection;
   sessions: Session[];
+  opportunites: OpportuniteCRM[];
   onNavigate: (section: MenuSection) => void;
   onCreateSession: () => void;
   onCreateOpportunity: () => void;
@@ -45,22 +46,109 @@ const QUICK_COMMANDS = [
   'Nouvelles opportunités',
 ];
 
-const voiceText = (text: string) => {
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = 'fr-FR';
-  utterance.rate = 1.02;
-  const frenchVoices = window.speechSynthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('fr'));
-  utterance.voice = frenchVoices.find(v => /paul|thomas|henri|male|homme/i.test(v.name)) ?? frenchVoices[0] ?? null;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(utterance);
+const voiceText = async (text: string, onLine?: (index: number) => void): Promise<boolean> => {
+  if (!("speechSynthesis" in window)) return false;
+  const synthesis = window.speechSynthesis;
+  let frenchVoices = synthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('fr'));
+  if (!frenchVoices.length) {
+    await new Promise(resolve => setTimeout(resolve, 300));
+    frenchVoices = synthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('fr'));
+  }
+  // Web Speech ne fournit pas de métadonnée de genre : on ne retient que les
+  // voix françaises masculines identifiables par leur nom et on ne bascule pas
+  // silencieusement vers une voix féminine si aucune n'est installée.
+  const maleVoice = frenchVoices.find(v => /\b(paul|thomas|henri|antoine|rémy|remy|male|homme)\b/i.test(v.name));
+  if (!maleVoice) return false;
+  const lines = text.split('\n').filter(line => onLine || line.trim());
+  synthesis.cancel();
+  if (synthesis.paused) synthesis.resume();
+  return new Promise(resolve => {
+    const readLine = (index: number) => {
+      if (index >= lines.length) {
+        resolve(true);
+        return;
+      }
+      const line = lines[index];
+      if (!line.trim()) {
+        readLine(index + 1);
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(prepareFrenchSpeech(line));
+      utterance.lang = maleVoice.lang;
+      utterance.rate = 0.98;
+      utterance.pitch = 0.94;
+      utterance.voice = maleVoice;
+      utterance.onstart = () => onLine?.(index);
+      utterance.onend = () => readLine(index + 1);
+      utterance.onerror = event => resolve(['canceled', 'interrupted'].includes(event.error));
+      synthesis.speak(utterance);
+    };
+    readLine(0);
+  });
 };
 
+const cleanAssistantText = (text: string): string => text
+  .replace(/\\([\\`*_{}[\]()#+.!|>~-])/g, '$1')
+  .replace(/^#{1,6}\s*/gm, '')
+  .replace(/\*\*(.*?)\*\*/g, '$1')
+  .replace(/__(.*?)__/g, '$1')
+  .replace(/^\s*[-*]\s+/gm, '• ')
+  .trim();
+
+const prepareFrenchSpeech = (text: string): string => cleanAssistantText(text)
+  .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, '$1')
+  .replace(/\(s\)/gi, 's')
+  .replace(/\b(\d+)\/100\b/g, '$1 sur 100')
+  .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (value) => {
+    const date = new Date(value + 'T00:00:00Z');
+    return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat('fr-FR', {
+      dateStyle: 'long', timeZone: 'UTC',
+    }).format(date);
+  })
+  .replace(/(\d)\.(\d)/g, '$1,$2')
+  .replace(/\bAr\b/g, 'ariary')
+  .replace(/\bHT\b/g, 'hors taxes')
+  .replace(/\bTTC\b/g, 'toutes taxes comprises')
+  .replace(/\bTDR\b/g, 'termes de référence')
+  .replace(/\s*%/g, ' pour cent')
+  .replace(/\s*[·—;]\s*/g, '. ');
+
+const marketDetectionSummary = (result: any): { displayed: string; spoken: string } => {
+  if (result.error) return { displayed: result.error, spoken: result.error };
+  const partial = ['partial', 'degraded'].includes(result.status);
+  const markets = [...(result?.markets ?? [])].sort((a, b) => Number(b.score ?? 0) - Number(a.score ?? 0));
+  const total = Number(result?.total ?? markets.length);
+  if (!total) {
+    if (partial) {
+      const message = 'La recherche reste partielle et aucun résultat n’a pu être retenu à ce stade.';
+      return { displayed: message, spoken: message };
+    }
+    const displayed = `Détection terminée\nAucune opportunité n'a été retenue cette fois-ci. Consultez l'écran Veille pour vérifier les sources et les éventuels critères de filtrage.`;
+    return { displayed, spoken: "La détection est terminée, mais aucune opportunité n'a été retenue. Les sources et les critères sont consultables dans l'écran Veille." };
+  }
+  const shown = markets;
+  const details = shown.map((market, index) => {
+    const title = String(market.titre ?? 'Opportunité sans titre').trim();
+    const score = Number.isFinite(Number(market.score)) ? `${Math.round(Number(market.score))}/100` : 'score non disponible';
+    const source = market.sourceSite ? ` · Source : ${market.sourceSite}` : '';
+    const deadline = market.echeance ? ` · Échéance : ${market.echeance}` : '';
+    return `${index + 1}. ${title} — score ${score}${source}${deadline}`;
+  });
+  const sourceMode = result.demoMode ? 'Résultats du mode démonstration.' : partial ? 'Analyse partielle. Certaines sources n’ont pas pu être traitées.' : 'Résultats de la veille marché.';
+  const more = total > shown.length ? '\nLes autres résultats sont consultables dans l’écran Veille.' : '';
+  const count = total === 1 ? 'Une opportunité a été retenue.' : `${total} opportunités ont été retenues et classées par score.`;
+  const displayed = `Détection du marché terminée.\n${count}\n${details.join('\n')}${more}\n${sourceMode}\nLe score mesure la pertinence estimée. Chaque opportunité reste à vérifier avant décision.`;
+  return { displayed, spoken: displayed };
+};
+
+type RetryRequest = { document: File | null; context: string[] };
+
 type HistoryItem =
-  | { type: 'user'; text: string }
-  | { type: 'ai'; text: string; action?: string; confiance?: number; execution_plan?: any; execution_result?: any; parametres_manquants?: string[] };
+  | { type: 'user'; text: string; id: number; retry?: RetryRequest }
+  | { type: 'ai'; text: string; reportId?: number; action?: string; confiance?: number; execution_plan?: any; execution_result?: any; parametres_manquants?: string[] };
 
 export const VocalAssistant: React.FC<Props> = ({
-  currentRole, currentSection, sessions, onNavigate,
+  currentRole, currentSection, sessions, opportunites, onNavigate,
   onCreateSession, onCreateOpportunity: _onCreateOpportunity, onCreateInvoice: _onCreateInvoice,
   dashboardStats
 }) => {
@@ -69,14 +157,22 @@ export const VocalAssistant: React.FC<Props> = ({
   const [busy, setBusy] = useState(false);
   const [executing, setExecuting] = useState(false);
   const [transcript, setTranscript] = useState('');
+  const [selectedDocument, setSelectedDocument] = useState<File | null>(null);
+  const [lastSpoken, setLastSpoken] = useState('');
+  const [playback, setPlayback] = useState<'idle' | 'playing' | 'paused'>('idle');
+  const speechSequence = useRef(0);
+  const [dossierToOpen, setDossierToOpen] = useState<{ opportunityId: string; sessionId?: string } | null>(null);
   const [answer, setAnswer] = useState<any>(null);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const recognitionRef = useRef<any>(null);
   const busyRef = useRef(false);
   const clarificationContext = useRef<string[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const documentInputRef = useRef<HTMLInputElement>(null);
+  const reportSequence = useRef(0);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -88,16 +184,62 @@ export const VocalAssistant: React.FC<Props> = ({
     if (open) setTimeout(() => inputRef.current?.focus(), 100);
   }, [open]);
 
-  const speak = (text: string) => {
-    if (text && 'speechSynthesis' in window) voiceText(text);
+  const speak = (text: string, onLine?: (index: number) => void, onFinish?: () => void) => {
+    if (!text) return;
+    const sequence = ++speechSequence.current;
+    setPlayback('idle');
+    setLastSpoken(text);
+    void voiceText(text, index => {
+      if (sequence !== speechSequence.current) return;
+      if (index === 0) setPlayback('playing');
+      onLine?.(index);
+    }).catch(() => false).then(available => {
+      if (sequence !== speechSequence.current) return;
+      setPlayback('idle');
+      if (!available) setError("La lecture vocale est indisponible. Le compte rendu écrit reste affiché.");
+    }).finally(onFinish);
   };
 
-  const processCommand = async (text = transcript) => {
+  const togglePlayback = () => {
+    if (playback === 'playing') {
+      window.speechSynthesis.pause();
+      setPlayback('paused');
+    } else if (playback === 'paused') {
+      window.speechSynthesis.resume();
+      setPlayback('playing');
+    }
+  };
+
+  const presentReply = (reply: Extract<HistoryItem, { type: 'ai' }>) => {
+    const reportId = ++reportSequence.current;
+    const fullText = cleanAssistantText(reply.text).replace(/(?<=[.!?]) +(?=[«A-ZÀ-ÖØ-Þ])/g, '\n');
+    const lines = fullText.split('\n');
+    if (!fullText) return;
+    setHistory(items => [...items, { ...reply, text: 'Préparation de la lecture…', reportId }]);
+    const show = (text: string) => setHistory(items => items.map(item =>
+      item.type === 'ai' && item.reportId === reportId ? { ...item, text } : item,
+    ));
+    speak(fullText, index => show(lines.slice(0, index + 1).join('\n')), () => show(fullText));
+  };
+
+  useEffect(() => {
+    const onDetectionComplete = (event: Event) => {
+      const result = (event as CustomEvent).detail;
+      const summary = marketDetectionSummary(result);
+      setAnswer({ texte_affiche: summary.displayed, texte_a_lire: summary.spoken, etat: 'detection_terminee' });
+      presentReply({ type: 'ai', text: summary.displayed });
+    };
+    window.addEventListener('forma-ia:vocal-detection-complete', onDetectionComplete);
+    return () => window.removeEventListener('forma-ia:vocal-detection-complete', onDetectionComplete);
+  }, []);
+
+  const processCommand = async (text = transcript, retry?: RetryRequest) => {
     const command = text.trim();
     if (!command || busyRef.current) return;
     const normalized = command.toLocaleLowerCase('fr-FR').replace(/[.!?]+$/g, '').trim();
-    if (/^(confirme|je confirme|oui confirme|confirmer|execute|exécute|valide)$/.test(normalized) && answer?.execution_plan?.intention) {
-      await confirmExecution();
+    if (/^(confirme|je confirme|oui confirme|confirmer|execute|exécute|valide)$/.test(normalized)) {
+      if (!retry && answer?.execution_plan?.intention) await confirmExecution();
+      else presentReply({ type: 'ai', text: 'Sélectionnez une action à confirmer dans la conversation.' });
       return;
     }
     if (/^(annule|annuler|stop|j'annule)$/.test(normalized)) {
@@ -105,44 +247,79 @@ export const VocalAssistant: React.FC<Props> = ({
       setAnswer(null);
       setTranscript('');
       setError('Action annulée.');
-      speak("D'accord, action annulée.");
+      presentReply({ type: 'ai', text: "D'accord, action annulée." });
       return;
     }
     busyRef.current = true;
+    const document = retry ? retry.document : selectedDocument;
+    const context = retry?.context ?? [...clarificationContext.current];
+    const requestId = ++reportSequence.current;
     setBusy(true); setError('');
-    setHistory(h => [...h, { type: 'user', text: command }]);
-    setTranscript('');
+    setHistory(h => [...h, { type: 'user', text: command, id: requestId, retry: { document, context } }]);
+    if (!retry) setTranscript('');
     try {
       const sessionsDisponibles = sessions.slice(0, 50).map(s => ({
         id: s.id, titre: s.intitule, code: s.code,
         date_debut: s.dateDebut, dates: s.dates, formation_code: s.formationCode
       }));
-      const result = await apiService.sendVoiceCommand({
-        texte: command,
-        ecran_actuel: currentSection,
-        contexte_action: clarificationContext.current,
-        sessions_disponibles: sessionsDisponibles,
-        dashboard_stats: dashboardStats ?? null
-      });
+      setDossierToOpen(null);
+      const dossierName = /^(?:(?:où en est|quel est l['’]état de|fais le point sur)\s+(?:le\s+)?dossier)\s+(.+?)\s*[?!.]*$/i.exec(command)?.[1];
+      if (dossierName && !document && ['Dir.', 'Assis.'].includes(currentRole)) {
+        const normalize = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+        const matches = opportunites.filter(item => normalize(item.besoinFormation).includes(normalize(dossierName)));
+        let message = 'Aucun dossier accessible ne correspond à cet intitulé. Précisez le nom de la formation.';
+        if (matches.length > 1) {
+          message = 'Plusieurs dossiers correspondent. Précisez le nom complet : ' + matches.slice(0, 5).map(item => item.besoinFormation).join(' ; ');
+        } else if (matches.length === 1) {
+          const dossier = matches[0];
+          const state = await apiService.getDossierEtat(dossier.id);
+          const next = state.prochaine_action;
+          message = `${dossier.besoinFormation}\n${state.progression.faites} étapes terminées sur ${state.progression.total} selon le suivi du dossier.`;
+          message += next ? `\nProchaine étape à examiner : ${next.titre}. ${next.detail ?? ''}` : '\nAucune prochaine étape signalée par le suivi.';
+          setDossierToOpen({ opportunityId: dossier.id, sessionId: state.session_id });
+        }
+        setAnswer(null);
+        presentReply({ type: 'ai', text: message });
+        return;
+      }
+      const result = document
+        ? await apiService.analyzeVoiceDocument(document, command)
+        : await apiService.sendVoiceCommand({
+          texte: command,
+          ecran_actuel: currentSection,
+          contexte_action: context,
+          sessions_disponibles: sessionsDisponibles,
+          dashboard_stats: dashboardStats ?? null
+        });
+      if (result.action_frontend === 'lancer_veille') {
+        setHistory(items => items.map(item => item.type === 'user' && item.id === requestId
+          ? { ...item, retry: undefined }
+          : item));
+        if (retry) {
+          presentReply({ type: 'ai', text: 'Pour lancer une nouvelle veille, envoyez une nouvelle commande « Lance la veille ».' });
+          return;
+        }
+      }
       setAnswer(result);
-      const spoken = result.texte_a_lire || result.reponse_vocale;
-      speak(spoken);
-      setHistory(h => [...h, {
+      presentReply({
         type: 'ai',
-        text: result.texte_affiche || result.reponse_vocale,
+        text: (result.texte_affiche || result.reponse_vocale) + (document && result.sources?.length
+          ? '\n\nPassages cités : ' + result.sources.map((source: { fichier: string; page: number }) =>
+            `${source.fichier} · ${document.name.toLowerCase().endsWith('.pdf') ? 'page' : 'section'} ${source.page}`).join(' ; ')
+          : ''),
         action: result.action_frontend ? String(result.action_frontend) : undefined,
         confiance: result.confiance,
         execution_plan: result.execution_plan,
         parametres_manquants: result.parametres_manquants,
-      }]);
+      });
       const action = String(result.action_frontend ?? '');
       const section = actionSections[action];
-      if (result.etat === 'a_preciser') clarificationContext.current = [...clarificationContext.current, command].slice(-8);
+      if (result.etat === 'a_preciser') clarificationContext.current = [...context, command].slice(-8);
       else clarificationContext.current = [];
       if (section && result.parametres_manquants?.length === 0) {
         if (!canAccessSection(currentRole, section)) {
           setError("Votre rôle ne permet pas d'ouvrir cet écran.");
-          speak("Votre rôle ne permet pas d'ouvrir cet écran.");
+          presentReply({ type: 'ai', text: "Votre rôle ne permet pas d'ouvrir cet écran." });
           return;
         }
         const context = { action, prefill: result.prefill ?? result.parametres ?? {} };
@@ -163,6 +340,7 @@ export const VocalAssistant: React.FC<Props> = ({
   };
 
   const startListening = () => {
+    if (busyRef.current || recognitionRef.current) return;
     const Speech = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!Speech) {
       setError('La reconnaissance vocale nécessite Chrome. Vous pouvez saisir la commande ci-dessous.');
@@ -171,19 +349,20 @@ export const VocalAssistant: React.FC<Props> = ({
     }
     const recognition = new Speech();
     recognition.lang = 'fr-FR'; recognition.interimResults = true; recognition.maxAlternatives = 1;
+    let finalText = '';
+    let failed = false;
     recognition.onresult = (event: any) => {
-      let finalText = ''; let interimText = '';
-      for (let idx = event.resultIndex; idx < event.results.length; idx++) {
+      finalText = '';
+      let interimText = '';
+      for (let idx = 0; idx < event.results.length; idx++) {
         const t = event.results[idx]?.[0]?.transcript ?? '';
         if (event.results[idx].isFinal) finalText += t;
         else interimText += t;
       }
-      if (finalText.trim()) {
-        const t = finalText.trim();
-        setTranscript(t); setRecording(false); void processCommand(t);
-      } else if (interimText) setTranscript(interimText.trim());
+      setTranscript([finalText.trim(), interimText.trim()].filter(Boolean).join(' '));
     };
     recognition.onerror = (event: any) => {
+      failed = true;
       const msgs: Record<string, string> = {
         'not-allowed': 'Autorisez le microphone dans Chrome.',
         'service-not-allowed': 'Service vocal Chrome indisponible.',
@@ -194,10 +373,20 @@ export const VocalAssistant: React.FC<Props> = ({
       if (event.error !== 'aborted') setError(msgs[event.error] ?? 'Dictée impossible. Saisissez la commande.');
       setRecording(false);
     };
-    recognition.onend = () => setRecording(false);
+    recognition.onend = () => {
+      if (recognitionRef.current !== recognition) return;
+      recognitionRef.current = null;
+      setRecording(false);
+      if (!failed && finalText.trim()) void processCommand(finalText.trim());
+    };
+    recognition.onstart = () => setRecording(true);
     recognitionRef.current = recognition;
-    setOpen(true); setError(''); setTranscript(''); setRecording(true);
-    try { recognition.start(); } catch { setRecording(false); setError('Microphone déjà utilisé.'); }
+    setOpen(true); setError(''); setTranscript('');
+    try { recognition.start(); } catch {
+      recognitionRef.current = null;
+      setRecording(false);
+      setError('Microphone déjà utilisé.');
+    }
   };
 
   const confirmExecution = async () => {
@@ -213,24 +402,36 @@ export const VocalAssistant: React.FC<Props> = ({
           ? { ...item, execution_result: result }
           : item
       ));
-      speak(result.message ?? 'Action traitée.');
+      presentReply({ type: 'ai', text: result.message ?? 'Action traitée.' });
     } catch (e) { setError(e instanceof Error ? e.message : "L'action n'a pas pu être exécutée."); }
     finally { setExecuting(false); }
   };
 
   const closePanel = () => {
-    recognitionRef.current?.stop?.();
+    const recognition = recognitionRef.current;
+    recognitionRef.current = null;
+    recognition?.abort?.();
     setRecording(false);
     setOpen(false);
   };
 
-  const confidenceColor = (c?: number) => {
-    if (!c) return 'text-slate-400';
-    if (c >= 0.85) return 'text-emerald-400';
-    if (c >= 0.60) return 'text-amber-400';
-    return 'text-red-400';
+  const messageActionClass = 'inline-flex size-8 items-center justify-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-brand-gold focus-visible:outline-2 focus-visible:outline-brand-gold disabled:opacity-50';
+  const copyMessage = async (text: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIndex(index);
+    } catch {
+      setError("Impossible de copier le message. Sélectionnez le texte pour le copier.");
+    }
   };
-
+  const copyButton = (text: string, index: number) => (
+    <button type="button" className={messageActionClass}
+      title={copiedIndex === index ? 'Copié' : 'Copier le message'}
+      aria-label={copiedIndex === index ? 'Message copié' : 'Copier le message'}
+      onClick={() => void copyMessage(text, index)}>
+      {copiedIndex === index ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+    </button>
+  );
   const lastAiItem = [...history].reverse().find(h => h.type === 'ai') as Extract<HistoryItem, { type: 'ai' }> | undefined;
 
   return (
@@ -303,9 +504,28 @@ export const VocalAssistant: React.FC<Props> = ({
 
             {history.map((item, i) =>
               item.type === 'user' ? (
-                <div key={i} className="flex justify-end">
+                <div key={i} className="flex flex-col items-end gap-1">
                   <div className="max-w-[78%] rounded-2xl rounded-br-sm bg-[#1a3a7a] px-3.5 py-2.5 text-sm text-white shadow-sm">
                     {item.text}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {copyButton(item.text, i)}
+                    <button type="button" disabled={busy || recording || executing} className={messageActionClass}
+                      title="Modifier le message" aria-label="Modifier le message"
+                      onClick={() => {
+                        setTranscript(item.text);
+                        setSelectedDocument(item.retry?.document ?? null);
+                        inputRef.current?.focus();
+                      }}>
+                      <Pencil size={15} aria-hidden="true" />
+                    </button>
+                    {item.retry && (
+                      <button type="button" disabled={busy || recording || executing} className={messageActionClass}
+                        title="Réessayer" aria-label="Réessayer"
+                        onClick={() => void processCommand(item.text, item.retry)}>
+                        <RotateCcw size={15} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -315,18 +535,14 @@ export const VocalAssistant: React.FC<Props> = ({
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="rounded-2xl rounded-bl-sm bg-white/8 px-3.5 py-2.5 text-sm text-slate-200 leading-relaxed">
-                      {item.text}
+                      <span className="whitespace-pre-line">{cleanAssistantText(item.text)}</span>
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {copyButton(cleanAssistantText(item.text), i)}
                       {item.action && item.action !== 'undefined' && (
                         <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
                           <Zap size={8} />
                           {item.action.replace(/_/g, ' ')}
-                        </span>
-                      )}
-                      {item.confiance !== undefined && item.confiance > 0 && (
-                        <span className={`text-[10px] font-semibold ${confidenceColor(item.confiance)}`}>
-                          {Math.round(item.confiance * 100)}%
                         </span>
                       )}
                       {item.parametres_manquants && item.parametres_manquants.length > 0 && (
@@ -385,14 +601,81 @@ export const VocalAssistant: React.FC<Props> = ({
             </div>
           )}
 
+          {selectedDocument && (
+            <div className="flex items-center gap-2 border-t border-white/10 bg-[#0a1a40] px-3 py-2 text-xs text-slate-200">
+              <FileText size={14} className="shrink-0 text-emerald-300" />
+              <span className="min-w-0 flex-1 truncate">{selectedDocument.name}</span>
+              <span className="shrink-0 text-[10px] text-slate-400">Joignez une question à dicter ou saisir</span>
+              <button type="button" onClick={() => setSelectedDocument(null)} className="rounded px-1.5 text-slate-400 hover:bg-white/10 hover:text-white" aria-label="Retirer le document">×</button>
+            </div>
+          )}
+
+          {(lastSpoken || dossierToOpen) && (
+            <div className="flex flex-wrap gap-3 bg-[#0B1F4D] px-3 pt-2 text-xs text-white">
+              {lastSpoken && <button type="button" onClick={() => speak(lastSpoken)}>Réécouter</button>}
+              {dossierToOpen && <button type="button" onClick={() => {
+                const context = { action: 'ouvrir_dossier_vocal', prefill: dossierToOpen };
+                if (currentSection === 'dossiers_formation') {
+                  window.dispatchEvent(new CustomEvent('forma-ia:vocal-action', { detail: context }));
+                } else {
+                  saveVoiceActionContext(context);
+                  onNavigate('dossiers_formation');
+                }
+                setDossierToOpen(null);
+              }}>Ouvrir le dossier</button>}
+            </div>
+          )}
+          {recording && (
+            <div className="flex shrink-0 items-start gap-3 border-t border-white/10 bg-[#0a1a40] px-4 py-2.5">
+              <span className="flex h-6 shrink-0 items-center gap-0.5 text-brand-gold" aria-hidden="true">
+                {[8, 14, 21, 12, 17, 8].map((height, index) => (
+                  <span key={index} className="w-0.5 rounded-full bg-current motion-safe:animate-[formaVoiceWave_0.8s_ease-in-out_infinite_alternate]"
+                    style={{ height, animationDelay: `${index * -110}ms` }} />
+                ))}
+              </span>
+              <div className="min-w-0">
+                <p role="status" className="text-xs font-semibold text-brand-gold">Micro actif · écoute en cours</p>
+                {transcript && (
+                  <p className="mt-1 max-h-20 overflow-y-auto break-words text-sm text-slate-100">{transcript}</p>
+                )}
+              </div>
+            </div>
+          )}
           {/* Input */}
           <div className="flex gap-2 p-3 bg-[#0B1F4D] border-t border-white/10 shrink-0">
+            <input
+              ref={documentInputRef}
+              type="file"
+              accept=".pdf,.docx,.pptx,.xlsx,.txt,.md"
+              className="hidden"
+              onChange={event => {
+                const file = event.target.files?.[0] ?? null;
+                if (file && file.size > 12 * 1024 * 1024) {
+                  setError('Le document dépasse la limite de 12 Mo.');
+                  event.target.value = '';
+                  return;
+                }
+                setSelectedDocument(file);
+                setError('');
+                event.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => documentInputRef.current?.click()}
+              className="rounded-xl bg-white/10 px-3 text-white transition-colors hover:bg-white/20 disabled:opacity-40"
+              aria-label="Joindre un document PDF, Word, PowerPoint ou Excel"
+              title="Joindre PDF, DOCX, PPTX, XLSX ou TXT (12 Mo max)"
+            >
+              <Paperclip size={16} />
+            </button>
             <input
               ref={inputRef}
               value={transcript}
               onChange={e => setTranscript(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) void processCommand(); }}
-              placeholder={recording ? 'Écoute en cours…' : 'Tapez ou dictez une commande…'}
+              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !recording) void processCommand(); }}
+              placeholder={recording ? 'Écoute en cours…' : selectedDocument ? 'Posez une question sur ce document…' : 'Tapez ou dictez une commande…'}
               className="min-w-0 flex-1 rounded-xl bg-white/8 border border-white/15 px-3 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400/50 focus:bg-white/10 transition-colors"
             />
             <button
@@ -402,8 +685,19 @@ export const VocalAssistant: React.FC<Props> = ({
             >
               <Mic size={16} />
             </button>
+            {playback !== 'idle' && (
+              <button
+                type="button"
+                onClick={togglePlayback}
+                aria-label={playback === 'paused' ? 'Reprendre la lecture' : 'Mettre la lecture en pause'}
+                title={playback === 'paused' ? 'Reprendre la lecture' : 'Mettre la lecture en pause'}
+                className="rounded-xl bg-white/10 px-3 text-white hover:bg-white/20"
+              >
+                {playback === 'paused' ? <Play size={16} /> : <Pause size={16} />}
+              </button>
+            )}
             <button
-              disabled={busy || !transcript.trim()}
+              disabled={busy || recording || !transcript.trim()}
               onClick={() => void processCommand()}
               className="rounded-xl bg-emerald-500 hover:bg-emerald-400 px-3 text-white disabled:opacity-40 transition-colors"
               aria-label="Envoyer"

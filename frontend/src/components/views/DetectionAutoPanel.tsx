@@ -166,11 +166,18 @@ export const DetectionAutoPanel: React.FC<DetectionAutoPanelProps> = ({ canTrigg
           lines.push("L'analyse IA est momentanément indisponible : résultats limités.");
         }
         setSummary({ tone, lines });
+        if (voiceRunTriggered.current) {
+          window.dispatchEvent(new CustomEvent('forma-ia:vocal-detection-complete', { detail: result }));
+        }
         await onDetected(result, autoSave && !result.demoMode);
       }
     } catch (err) {
       reportFrontendError('component', { route: 'DetectionAutoPanel.handleRun', name: err instanceof Error ? err.name : 'UnknownError' });
-      setRunError(describeVeilleError(err, 'detect'));
+      const message = describeVeilleError(err, 'detect');
+      setRunError(message);
+      if (voiceRunTriggered.current) {
+        window.dispatchEvent(new CustomEvent('forma-ia:vocal-detection-complete', { detail: { error: message } }));
+      }
     } finally {
       setIsRunning(false);
       loadState(true);

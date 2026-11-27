@@ -23,7 +23,7 @@ export const HeroSection: React.FC = () => (
     <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
         {/* Left column */}
-        <div className="lg:col-span-7 text-left space-y-6">
+        <div className="landing-hero-copy lg:col-span-7 text-left space-y-6">
           <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-brand-gold/10 border border-brand-gold/30 backdrop-blur-md shadow-inner">
             <span className="w-2.5 h-2.5 rounded-full bg-brand-gold animate-ping" />
             <span className="text-xs uppercase tracking-widest font-bold text-brand-gold">Assistance IA au service du parcours de formation</span>
@@ -74,7 +74,7 @@ export const HeroSection: React.FC = () => (
         </div>
 
         {/* Right column */}
-        <div className="lg:col-span-5 relative flex items-center justify-center min-h-[460px]">
+        <div className="landing-hero-visual lg:col-span-5 relative flex items-center justify-center min-h-[460px]">
           <div className="absolute -inset-4 rounded-3xl border border-dashed border-brand-gold/30 animate-spin-slow pointer-events-none" />
           <div className="absolute -inset-1 rounded-3xl border border-brand-gold/20 animate-pulse-glow pointer-events-none" />
 

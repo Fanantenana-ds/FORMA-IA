@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Mail, Lock, ArrowRight, ArrowLeft, Loader2, BrainCircuit,
   Eye, EyeOff, Sparkles, Shield, Zap
@@ -23,12 +23,19 @@ const describeAuthError = (err: unknown): string => {
   return 'Une erreur inattendue est survenue. Veuillez réessayer.';
 };
 
-export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome }) => {
+export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, initialMode = 'login', onBackToHome }) => {
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [registerName, setRegisterName] = useState('');
+  const [registerEmail, setRegisterEmail] = useState('');
+  const [registerPassword, setRegisterPassword] = useState('');
+  const [registerPasswordConfirm, setRegisterPasswordConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => { setMode(initialMode); setErrorMsg(null); }, [initialMode]);
 
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -49,8 +56,31 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
     }
   };
 
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    if (registerPassword.length < 8) {
+      setErrorMsg('Le mot de passe doit contenir au moins 8 caractères.');
+      return;
+    }
+    if (registerPassword !== registerPasswordConfirm) {
+      setErrorMsg('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      await apiService.register({ nom: registerName.trim(), email: registerEmail.trim(), password: registerPassword, role: 'Dir.' });
+      const user = await apiService.login(registerEmail.trim(), registerPassword);
+      onLoginSuccess(user);
+    } catch (err) {
+      setErrorMsg(describeAuthError(err));
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
-    <div className="min-h-screen w-full flex font-sans antialiased overflow-hidden">
+    <div className="min-h-[100dvh] w-full flex font-sans antialiased overflow-x-hidden">
 
       {/* ══════════════ LEFT PANEL — PREMIUM ══════════════ */}
       <div className="hidden lg:flex lg:w-[55%] relative flex-col items-center justify-center overflow-hidden"
@@ -149,10 +179,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
           style={{ background: 'linear-gradient(180deg, rgba(212,175,55,0.8) 0%, rgba(212,175,55,0.1) 40%, transparent 100%)' }} />
 
         {/* ══ CONTENU CENTRÉ ══ */}
-        <div className="relative z-10 flex flex-col items-center text-center px-12 py-10 max-w-xl w-full">
+        <div className="relative z-10 flex flex-col items-center text-center px-8 py-5 max-w-xl w-full max-h-[100dvh] justify-center">
 
           {/* Logo monument */}
-          <div className="mb-8 relative">
+          <div className="mb-4 relative">
             {/* Anneau externe lumineux */}
             <div className="absolute -inset-3 rounded-3xl pointer-events-none"
               style={{ background: 'radial-gradient(circle, rgba(212,175,55,0.15) 0%, transparent 70%)' }} />
@@ -189,7 +219,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
           </div>
 
           {/* Badge IA */}
-          <div className="mt-5 mb-8 inline-flex items-center gap-2.5 rounded-full px-5 py-2.5"
+          <div className="mt-3 mb-4 inline-flex items-center gap-2.5 rounded-full px-5 py-2"
             style={{
               background: 'linear-gradient(135deg, rgba(212,175,55,0.14) 0%, rgba(212,175,55,0.05) 100%)',
               border: '1px solid rgba(212,175,55,0.35)',
@@ -223,12 +253,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
             </span>
           </h2>
 
-          <p className="text-sm text-white/45 leading-relaxed max-w-sm mb-10">
+          <p className="text-sm text-white/45 leading-relaxed max-w-sm mb-5">
             De la détection du marché à la facturation chaque étape assistée par l'IA avec validation humaine intégrée.
           </p>
 
           {/* 3 feature cards horizontales */}
-          <div className="w-full grid grid-cols-3 gap-3 mb-10">
+          <div className="w-full grid grid-cols-3 gap-3 mb-5">
             {[
               { icon: Sparkles, title: 'Détection IA', desc: 'Veille & opportunités', color: '#D4AF37' },
               { icon: Zap,      title: 'Automatisé',   desc: 'TDR, offres, devis',    color: '#38BDF8' },
@@ -251,7 +281,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
           </div>
 
           {/* Stats bar */}
-          <div className="w-full flex items-center justify-center gap-6 py-4 px-6 rounded-2xl mb-8"
+          <div className="w-full flex items-center justify-center gap-6 py-3 px-6 rounded-2xl mb-4"
             style={{
               background: 'rgba(255,255,255,0.025)',
               border: '1px solid rgba(255,255,255,0.06)',
@@ -285,13 +315,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
       </div>
 
       {/* ══════════════ RIGHT PANEL ══════════════ */}
-      <div className="w-full lg:w-[45%] flex items-center justify-center bg-[#F4F5F7] p-6 sm:p-10 relative">
+      <div className="w-full lg:w-[45%] min-h-[100dvh] flex items-center justify-center bg-[#F4F5F7] px-4 py-14 sm:px-8 sm:py-10 relative overflow-y-auto">
 
         {onBackToHome && (
           <button
             type="button"
             onClick={onBackToHome}
-            className="absolute top-5 left-5 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-800 bg-white border border-slate-200 hover:border-slate-300 px-3 py-2 rounded-lg transition shadow-sm"
+            className="absolute left-4 top-3 z-20 inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-800 bg-white border border-slate-200 hover:border-slate-300 px-3 py-2 rounded-lg transition shadow-sm sm:left-6 sm:top-5 lg:left-8"
           >
             <ArrowLeft size={13} />
             Retour à l'accueil
@@ -312,19 +342,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
           </div>
 
           {/* Login card */}
-          <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/70 border border-slate-100/80 p-8">
+          <div className="bg-white rounded-3xl shadow-xl shadow-slate-200/70 border border-slate-100/80 p-6 sm:p-7">
 
             {/* Card header */}
-            <div className="mb-7">
-              <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl text-brand-gold shadow-lg shadow-brand-navy/25"
+            <div className="mb-5">
+              <div className="mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl text-brand-gold shadow-lg shadow-brand-navy/25"
                 style={{ background: 'linear-gradient(135deg, #0B1F4D 0%, #06132F 100%)' }}>
-                <BrainCircuit size={26} />
+                <BrainCircuit size={23} />
               </div>
               <h2 className="text-2xl font-extrabold text-brand-navy tracking-tight leading-tight">
-                Connexion à FORMA-IA
+                {mode === 'login' ? 'Connexion à FORMA-IA' : 'Créer un compte Direction'}
               </h2>
               <p className="text-sm text-slate-400 mt-1.5">
-                Accédez à votre espace de gestion des formations.
+                {mode === 'login' ? 'Accédez à votre espace de gestion des formations.' : 'Créez le compte principal de votre organisation.'}
               </p>
             </div>
 
@@ -334,7 +364,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
               </div>
             )}
 
-            <form onSubmit={handleLoginSubmit} className="space-y-5">
+            {mode === 'login' ? <form onSubmit={handleLoginSubmit} className="space-y-4">
               {/* Email */}
               <div>
                 <label htmlFor="login-email" className="mb-2 block text-xs font-bold uppercase tracking-widest text-slate-500">
@@ -350,7 +380,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
                     autoComplete="email"
                     onChange={(e) => { setLoginEmail(e.target.value); setErrorMsg(null); }}
                     placeholder="nom@organisation.mg"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm text-slate-800 transition-all focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12 placeholder:text-slate-400"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm text-slate-800 transition-all focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12 placeholder:text-slate-400"
                   />
                 </div>
               </div>
@@ -370,7 +400,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
                     autoComplete="current-password"
                     onChange={(e) => { setLoginPassword(e.target.value); setErrorMsg(null); }}
                     placeholder="••••••••"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-12 text-sm text-slate-800 transition-all focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12 placeholder:text-slate-400"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-12 text-sm text-slate-800 transition-all focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12 placeholder:text-slate-400"
                   />
                   <button
                     type="button"
@@ -387,7 +417,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="mt-1 flex w-full items-center justify-center gap-2.5 rounded-xl py-4 text-sm font-bold text-white transition-all focus:outline-none focus:ring-2 focus:ring-brand-navy focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+                className="mt-1 flex w-full items-center justify-center gap-2.5 rounded-xl py-3 text-sm font-bold text-white transition-all focus:outline-none focus:ring-2 focus:ring-brand-navy focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
                 style={{
                   background: 'linear-gradient(135deg, #0B1F4D 0%, #06132F 100%)',
                   boxShadow: '0 6px 24px rgba(11,31,77,0.30)',
@@ -398,23 +428,50 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onLoginSuccess, onBackToHome
                   : <ArrowRight size={17} />}
                 <span className="text-base">{isSubmitting ? 'Connexion en cours…' : 'Se connecter'}</span>
               </button>
-            </form>
+            </form> : <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+              <div>
+                <label htmlFor="register-name" className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-slate-500">Nom complet</label>
+                <input id="register-name" required maxLength={120} autoComplete="name" value={registerName} onChange={e => setRegisterName(e.target.value)} placeholder="Votre nom et prénom" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12" />
+              </div>
+              <div>
+                <label htmlFor="register-email" className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-slate-500">Adresse e-mail</label>
+                <input id="register-email" type="email" required autoComplete="email" value={registerEmail} onChange={e => setRegisterEmail(e.target.value)} placeholder="nom@organisation.mg" className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12" />
+              </div>
+              <div>
+                <label htmlFor="register-password" className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-slate-500">Mot de passe (8 caractères minimum)</label>
+                <input id="register-password" type="password" required minLength={8} autoComplete="new-password" value={registerPassword} onChange={e => setRegisterPassword(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12" />
+              </div>
+              <div>
+                <label htmlFor="register-password-confirm" className="mb-1.5 block text-xs font-bold uppercase tracking-widest text-slate-500">Confirmer le mot de passe</label>
+                <input id="register-password-confirm" type="password" required minLength={8} autoComplete="new-password" value={registerPasswordConfirm} onChange={e => setRegisterPasswordConfirm(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 focus:border-brand-navy focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand-navy/12" />
+              </div>
+              <button type="submit" disabled={isSubmitting} className="flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60" style={{ background: 'linear-gradient(135deg, #0B1F4D 0%, #06132F 100%)' }}>
+                {isSubmitting ? <Loader2 size={17} className="animate-spin" /> : <ArrowRight size={17} />}
+                {isSubmitting ? 'Création du compte…' : 'Créer mon compte Direction'}
+              </button>
+            </form>}
 
             {/* Divider doré */}
-            <div className="mt-7 pt-6 border-t border-slate-100 flex items-center gap-3">
+            <div className="mt-5 pt-4 border-t border-slate-100 flex items-center gap-3">
               <div className="h-px flex-1" style={{ background: 'linear-gradient(to right, transparent, rgba(212,175,55,0.5), transparent)' }} />
               <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Accès sécurisé</span>
               <div className="h-px flex-1" style={{ background: 'linear-gradient(to right, transparent, rgba(212,175,55,0.5), transparent)' }} />
             </div>
 
             {/* Role badges */}
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
+            {mode === 'login' && <div className="mt-3 flex flex-wrap justify-center gap-2">
               {['Direction', 'Formateur', 'Assistant', 'Comptable'].map(role => (
                 <span key={role} className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-500">
                   {role}
                 </span>
               ))}
-            </div>
+            </div>}
+            <p className="mt-4 text-center text-sm text-slate-600">
+              {mode === 'login' ? 'Pas encore de compte Direction ?' : 'Vous avez déjà un compte ?'}{' '}
+              <button type="button" onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setErrorMsg(null); }} className="font-bold text-[#0B1F4D] underline-offset-2 hover:underline">
+                {mode === 'login' ? 'Créer un compte' : 'Se connecter'}
+              </button>
+            </p>
           </div>
         </div>
       </div>

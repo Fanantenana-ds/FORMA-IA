@@ -10,7 +10,7 @@ import logging
 import time
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from app.core.dependencies import get_current_user
@@ -36,6 +36,47 @@ async def transcrire_vocal(audio: UploadFile):
         return {"texte": text, "provider": "groq", "language": "fr"}
     finally:
         await audio.close()
+
+
+@router.post("/document/analyser", summary="Questionner un document depuis l'assistant vocal")
+async def analyser_document_vocal(
+    fichier: UploadFile = File(...),
+    question: str = Form(..., min_length=1, max_length=1000),
+    principal=Depends(get_current_user),
+):
+    """Analyse un fichier joint sans le conserver ni l'ajouter à la base RAG."""
+    from app.services.llm.llm_provider import LLMError, LLMTimeoutError
+    from app.services.vocal.document_vocal_service import MAX_DOCUMENT_BYTES, analyser_document
+
+    try:
+        contenu = await fichier.read(MAX_DOCUMENT_BYTES + 1)
+        if len(contenu) > MAX_DOCUMENT_BYTES:
+            raise HTTPException(status_code=413, detail="Le fichier dépasse la limite de 12 Mo.")
+        result = await analyser_document(contenu, fichier.filename or "document", question)
+        return {
+            "intention": "question_document", "confiance": 0.98,
+            "parametres": {}, "parametres_manquants": [],
+            "reponse_vocale": result["texte_a_lire"], "action_frontend": None,
+            "prefill": {}, "duree_ms": 0, "conversation_id": None,
+            "sources": result["sources"], "suggestions": [],
+            "texte_affiche": result["texte_affiche"], "texte_a_lire": result["texte_a_lire"],
+            "etat": result["etat"], "niveau_preuve": result["niveau_preuve"],
+            "execution_demandee": False, "execution_plan": None,
+        }
+    except HTTPException:
+        raise
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (TimeoutError, LLMTimeoutError) as exc:
+        raise HTTPException(status_code=504, detail="L'analyse du document a dépassé le délai. Réessayez avec une question plus ciblée.") from exc
+    except LLMError as exc:
+        logger.warning("Service IA indisponible pour l'analyse documentaire vocale : %s", exc)
+        raise HTTPException(status_code=503, detail="Le service IA est momentanément indisponible. Réessayez dans quelques instants.") from exc
+    except Exception as exc:
+        logger.exception("Échec de l'analyse documentaire vocale")
+        raise HTTPException(status_code=422, detail="Le document n'a pas pu être extrait ou analysé.") from exc
+    finally:
+        await fichier.close()
 
 
 # ──────────────────────────────────────────────────────────────
@@ -134,6 +175,7 @@ async def analyser_commande(req: CommandeVocaleRequest, principal=Depends(get_cu
             **({"owner": str(principal.id)} if getattr(principal, "id", None) is not None else {}),
             **({"ecran_actuel": req.ecran_actuel} if req.ecran_actuel else {}),
             **({"formation_code": req.formation_code} if req.formation_code else {}),
+            **({"dashboard_stats": req.dashboard_stats} if req.dashboard_stats is not None else {}),
         )
     except Exception as e:
         logger.error("Erreur routeur vocal : %s", e)

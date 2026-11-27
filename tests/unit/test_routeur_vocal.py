@@ -9,6 +9,7 @@ import json
 import pytest
 
 import app.services.vocal.routeur_vocal as vocal
+from app.services.llm.llm_provider import LLMTimeoutError
 
 
 def run(coro):
@@ -58,6 +59,21 @@ def test_router_repond_honnetement_si_json_invalide(monkeypatch):
     assert resultat["intention"] == "hors_perimetre"
     assert resultat["confiance"] == 0.0
     assert resultat["action_frontend"] is None
+
+
+def test_timeout_fournisseur_reste_une_reponse_vocale_reessayable(monkeypatch):
+    class FauxLLMTimeout:
+        async def generate(self, **kwargs):
+            raise LLMTimeoutError("Timeout Groq : Request timed out")
+
+    monkeypatch.setattr(vocal, "get_llm_provider", FauxLLMTimeout)
+
+    resultat = run(vocal.router_commande("Prépare une demande complexe pour une formation"))
+
+    assert resultat["intention"] == "hors_perimetre"
+    assert resultat["confiance"] == 0.0
+    assert resultat["action_frontend"] is None
+    assert "réessayez" in resultat["reponse_vocale"].lower()
 
 
 def test_salutation_est_traitee_sans_llm(monkeypatch):

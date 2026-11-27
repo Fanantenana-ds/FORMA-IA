@@ -520,7 +520,7 @@ export default function App() {
           currentSection={currentSection}
         />
 
-        <main className="flex-1 w-full max-w-[1600px] 2xl:max-w-[1760px] mx-auto p-3 sm:p-6 lg:p-7 2xl:px-9 overflow-y-auto">
+        <main key={currentSection} className="app-page-enter flex-1 w-full max-w-[1600px] 2xl:max-w-[1760px] mx-auto p-3 sm:p-6 lg:p-7 2xl:px-9 overflow-y-auto">
           <ViewRouter
             currentSection={currentSection}
             currentRole={currentRole}
@@ -573,6 +573,7 @@ export default function App() {
       />
       {currentRole !== 'Form.' && (
         <VocalAssistant
+          opportunites={opportunites}
           currentRole={currentRole}
           currentSection={currentSection}
           sessions={sessions}

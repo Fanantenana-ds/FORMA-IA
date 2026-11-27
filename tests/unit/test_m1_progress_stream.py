@@ -6,6 +6,7 @@ import pytest
 
 from app.api.v1 import routes_veille
 from app.services.veille.progress_service import PROGRESS_CALLBACK, emit_progress
+from app.services.veille import result_context_service
 
 
 @pytest.fixture(autouse=True)
@@ -73,3 +74,20 @@ def test_file_progression_drainee_et_resultats_ordonnes_pour_frontend_existant(m
     assert [card["score"] for card in cards] == [50, 80]
     assert all(card["ai_recommendation"] for card in cards)
     assert [item["score"] for item in messages[-1]["opportunites"]] == [80, 50]
+
+
+def test_detection_demo_est_conservee_pour_le_resume_vocal(monkeypatch):
+    monkeypatch.setattr(routes_veille, "DEMO_MODE", True)
+    monkeypatch.setattr(routes_veille, "_opportunites_demo_visibles", lambda limit: [
+        {"title": "Formation DevOps", "score": 82, "source_site": "Portail public"},
+    ])
+
+    async def collect():
+        return [event async for event in routes_veille._stream_detection(40, 20, False, owner="user-vocal")]
+
+    events = asyncio.run(collect())
+    latest = result_context_service.latest("user-vocal")
+
+    assert any(event.startswith("event: fin") for event in events)
+    assert latest["opportunities"][0]["title"] == "Formation DevOps"
+    assert latest["opportunities"][0]["score"] == 82

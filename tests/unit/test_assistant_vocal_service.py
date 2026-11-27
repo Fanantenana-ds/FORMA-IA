@@ -51,6 +51,37 @@ def test_question_rag_reutilise_c3_et_restitue_les_sources(monkeypatch):
     assert "sources sont affichées" in resultat["texte_a_lire"]
 
 
+def test_question_dashboard_restitue_les_kpi_reels_transmis_par_interface():
+    resultat = run(module.AssistantVocalService().traiter(
+        "Interprète les chiffres du tableau de bord",
+        dashboard_stats={
+            "sessionsRealisees": 4, "participantsFormes": 28,
+            "tauxPresenceMoyen": 91, "opportunitesDetectees": 7,
+            "tdrGeneres": 3, "offresGenerees": 2,
+            "chiffreAffairesFacture": 12_000_000,
+            "chiffreAffairesEncaisse": 8_000_000,
+            "montantImpaye": 4_000_000, "facturesEnRetard": 1,
+        },
+    ))
+
+    assert resultat["etat"] == "synthese_tableau_bord"
+    assert "M1 — Opportunités détectées : 7." in resultat["texte_affiche"]
+    assert "91 %" in resultat["texte_affiche"]
+    assert "4 millions d'ariary" in resultat["texte_affiche"]
+    assert resultat["niveau_preuve"] == "indicateurs_interface"
+
+
+def test_explication_pipeline_est_claire_et_ne_fabrique_pas_un_etat_de_dossier():
+    resultat = run(module.AssistantVocalService().traiter(
+        "Explique clairement les étapes du pipeline actuel",
+    ))
+
+    assert resultat["etat"] == "explication_pipeline"
+    assert "M1 — Veille marché" in resultat["texte_affiche"]
+    assert "M7 — Facturation" in resultat["texte_affiche"]
+    assert "confirmer l'état d'un dossier précis" in resultat["texte_affiche"]
+
+
 def test_action_complete_transmet_commande_sans_fausse_confirmation(monkeypatch):
     async def routeur(*args, **kwargs):
         return {

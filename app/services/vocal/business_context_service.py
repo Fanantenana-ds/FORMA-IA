@@ -13,8 +13,8 @@ def concerns_market_results(question: str, screen: str | None) -> bool:
     text = question.lower()
     if re.search(r"dans (ce|le|mon) (document|support)|d'après (le|ce) (document|support)|guide d'utilisation", text):
         return False
-    explanation = re.search(r"expli|pourquoi|r[ée]sum|d[ée]tail|conseille|conseil|recommande|choisi|pertinen|compar|laquelle|lequel|trouv[ée]|r[ée]sultat", text)
-    market = re.search(r"opportunit|march[ée]|avis|offres? trouv", text) or (screen == "veille_marche" and re.search(r"score|pertinen|classement|analyse|r[ée]sultat|celles?|ceux|elles?|ces sources", text))
+    explanation = re.search(r"expli|pourquoi|r[ée]sum|d[ée]tail|conseille|conseil|recommande|choisi|pertinen|compar|laquelle|lequel|trouv[ée]|r[ée]sultat|r[ée]sultant|combien|nombre", text)
+    market = re.search(r"opportunit|march[ée]|avis|offres? trouv|d[ée]tection|m[ée]tier", text) or (screen == "veille_marche" and re.search(r"score|pertinen|classement|analyse|r[ée]sultat|r[ée]sultant|combien|nombre|celles?|ceux|elles?|ces sources", text))
     return bool(explanation and market and not re.match(r"\s*(lance|d[ée]marre|cr[ée]e|g[ée]n[èe]re)\b", text))
 
 

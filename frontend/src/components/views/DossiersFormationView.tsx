@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { PageHeader } from '../PageHeader';
 import { apiService } from '../../services/api';
+import { listenForVoiceAction } from '../../services/voiceActionContext';
 import type { DevisFacture, Formateur, MenuSection, OpportuniteCRM, Session } from '../../types';
 
 type Props = {
@@ -104,6 +105,12 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
   }, [dossiers, selectedKey]);
 
   const selected = dossiers.find(dossier => dossier.key === selectedKey);
+
+  useEffect(() => listenForVoiceAction(['ouvrir_dossier_vocal'], ({ prefill }) => {
+    const matches = dossiers.filter(dossier => dossier.opportunity?.id === prefill.opportunityId);
+    const match = matches.length === 1 ? matches[0] : matches.find(dossier => dossier.session?.id === prefill.sessionId);
+    if (match) setSelectedKey(match.key);
+  }), [dossiers]);
   useEffect(() => {
     setOffers([]);
     setSelectedOfferId('');

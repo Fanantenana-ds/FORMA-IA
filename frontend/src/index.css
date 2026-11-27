@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@keyframes formaVoiceWave {
+  from { transform: scaleY(0.35); opacity: 0.55; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .forma-landing .landing-enter {
+    animation: formaLandingEnter 850ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--landing-delay, 0ms) backwards;
+  }
+}
+
+@keyframes formaLandingEnter {
+  from { opacity: 0; translate: var(--landing-x, 0px) var(--landing-y, 0px); }
+  to { opacity: 1; translate: 0 0; }
+}
+
 /* ------------------------------------------------------------------ */
 /* Thème de la page d'accueil FORMA-IA (couleurs, animations)          */
 /* ------------------------------------------------------------------ */
@@ -87,6 +103,28 @@
 
 html {
   scroll-behavior: smooth;
+}
+
+/* Entrées discrètes des sections et vues ; désactivées si l'utilisateur
+   préfère réduire les animations dans son système. */
+.app-page-enter {
+  animation: appPageEnter 260ms ease-out both;
+}
+
+@keyframes appPageEnter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .app-page-enter {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1;
+    transform: none;
+    will-change: auto;
+  }
 }
 
 /* Typographie propre à la landing (n'affecte pas le tableau de bord) */

@@ -382,6 +382,12 @@ class ApiService {
   async sendVoiceCommand(body: { texte: string; ecran_actuel?: string; formations_disponibles?: string[]; contexte_action?: string[]; sessions_disponibles?: Array<{ id: string; titre: string; code: string; date_debut?: string; dates: string; formation_code?: string }>; dashboard_stats?: Record<string, unknown> | null }) {
     return this.request<any>('/ia/vocal/commande', this.json('POST', body), { ia: true, timeout: 60000 });
   }
+  async analyzeVoiceDocument(file: File, question: string) {
+    const form = new FormData();
+    form.append('fichier', file, file.name);
+    form.append('question', question);
+    return this.request<any>('/ia/vocal/document/analyser', { method: 'POST', body: form }, { ia: true, timeout: 120000 });
+  }
   async executeVoiceAction(action: string, session_info: Record<string, unknown>, payload: Record<string, unknown> = {}) {
     return this.request<any>('/ia/vocal/executer', this.json('POST', { action, confirmer: true, session_info, payload }), { ia: true, timeout: 120000 });
   }

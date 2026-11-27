@@ -18,7 +18,7 @@ from pathlib import Path
 import yaml
 
 from app.services.llm.llm_factory import get_llm_provider
-from app.services.llm.llm_provider import LLMError
+from app.services.llm.llm_provider import LLMError, LLMTimeoutError
 
 logger = logging.getLogger(__name__)
 
@@ -234,14 +234,14 @@ async def router_commande(commande: str, formations: list[str] | None = None) ->
             "action_frontend": None,
             "prefill": {},
         }
-    except TimeoutError:
+    except (TimeoutError, LLMTimeoutError):
         logger.warning("Délai dépassé pour le routeur vocal (VOCAL_LLM_TIMEOUT_S)")
         return {
             "intention": "hors_perimetre",
             "confiance": 0.0,
             "parametres": {},
             "parametres_manquants": [],
-            "reponse_vocale": "La compréhension prend trop de temps. Reformulez brièvement votre demande.",
+            "reponse_vocale": "Le service de compréhension est momentanément indisponible. Réessayez dans quelques instants ou reformulez brièvement votre demande.",
             "action_frontend": None,
             "prefill": {},
         }

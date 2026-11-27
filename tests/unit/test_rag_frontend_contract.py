@@ -48,6 +48,10 @@ def test_routage_contexte_ecran_et_question_documentaire():
     assert business.concerns_market_results('Pourquoi ce score est faible ?','veille_marche')
     assert not business.concerns_market_results('Explique les marchés dans ce document','base_connaissances')
     assert not business.concerns_market_results('Lance la veille marché','veille_marche')
+    assert business.concerns_market_results(
+        'apres lancement de detections combien de resultants selon leur score',
+        'veille_marche',
+    )
 
 
 def test_histoire_c3_ne_donne_pas_acces_aux_reviews_autres_agents(monkeypatch):

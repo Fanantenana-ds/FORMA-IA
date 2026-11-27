@@ -86,19 +86,22 @@ function greeting(nom: string) {
   else if (h < 12)            prefix = 'Bonjour';
   else if (h < 18)            prefix = 'Bon après-midi';
   else                        prefix = 'Bonsoir';
-  const first = (nom || '').split(' ')[0] || nom;
-  return `${prefix}, ${first}`;
+  const first = nom.trim().split(/\s+/)[0];
+  const name = first ? first.charAt(0).toLocaleUpperCase('fr') + first.slice(1).toLocaleLowerCase('fr') : '';
+  return name ? `${prefix}, ${name}` : prefix;
 }
 
 function motivationLine(kpis: KPIStats): string {
   const retard = kpis.facturesEnRetard ?? 0;
   const taux   = kpis.tauxPresenceMoyen ?? 0;
   const opp    = kpis.opportunitesDetectees ?? 0;
-  if (retard > 0) return `⚠ ${retard} facture${retard > 1 ? 's' : ''} en retard pensez à relancer vos clients.`;
-  if (taux >= 90) return `✓ Excellent taux de présence (${taux}%)  votre formation attire et fidélise.`;
-  if (taux > 0 && taux < 85) return ` Taux de présence à ${taux}% l'objectif est 85%, encore un effort !`;
-  if (opp >= 10) return `${opp} opportunités en cours le pipeline commercial est actif.`;
-  return '✓ Tous les indicateurs sont sous contrôle.';
+  if (retard === 1) return 'Une facture est en retard. Consultez son échéance avant de préparer une relance.';
+  if (retard > 1) return `${retard} factures sont en retard. Consultez leurs échéances avant de préparer les relances.`;
+  if (!kpis.presenceIndisponible && taux > 0) {
+    return `Le taux moyen de présence est de ${taux.toLocaleString('fr-FR')} %, pour un objectif de 85 %.`;
+  }
+  if (opp > 0) return opp === 1 ? 'Une opportunité figure dans le suivi commercial.' : `${opp} opportunités figurent dans le suivi commercial.`;
+  return 'Retrouvez ici le suivi de vos formations, de vos opportunités et de votre facturation.';
 }
 
 // Mock sparkline data (12 pts)
@@ -243,10 +246,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     (kpis.facturesEnRetard ?? 0) > 0 && {
       icon: WalletCards, label: `${kpis.facturesEnRetard} facture${(kpis.facturesEnRetard ?? 0) > 1 ? 's' : ''} en retard`, color: 'amber',
       action: () => onNavigateTo('facturation_devis'),
-    },
-    (kpis.attestationsGenerees ?? 0) === 0 && kpis.sessionsRealisees > 0 && {
-      icon: CalendarCheck, label: 'Attestations à générer', color: 'blue',
-      action: () => onNavigateTo('sessions_groupes'),
     },
   ].filter(Boolean) as Array<{ icon: any; label: string; color: string; action: () => void }>;
 

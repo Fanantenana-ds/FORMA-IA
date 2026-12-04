@@ -139,7 +139,7 @@ export const EvaluationCompetencesView: React.FC<EvaluationCompetencesViewProps>
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <PageHeader
+      <PageHeader image="formation"
         icon={<Award size={22} />}
         badge="Assurance Qualité"
         title="Évaluation & Compétences"
@@ -158,7 +158,7 @@ export const EvaluationCompetencesView: React.FC<EvaluationCompetencesViewProps>
 
       {/* Stats globales */}
       <form onSubmit={generateEvaluation} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-        <div><h2 className="font-extrabold text-[#11162A]">Nouvelle évaluation post-session (M4)</h2><p className="text-xs text-slate-500 mt-1">Saisissez les résultats M5 disponibles. Le contenu généré doit être validé dans Espace IA.</p></div>
+        <div><h2 className="font-extrabold text-[#11162A]">Nouvelle évaluation post-session</h2><p className="text-xs text-slate-500 mt-1">Saisissez les résultats de la session. Le contenu généré doit être validé dans Espace IA.</p></div>
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-3">
           <label className="text-[11px] font-bold text-slate-600">Formateur<select required value={currentFormateur?.id ?? ''} onChange={e => setSelectedFormateurId(e.target.value)} className="mt-1 w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm">{formateurs.map(f => <option key={f.id} value={f.id}>{formateurFullName(f)}</option>)}</select></label>
           <label className="text-[11px] font-bold text-slate-600">Session<input required minLength={2} value={sessionTitle} onChange={e => setSessionTitle(e.target.value)} className="mt-1 w-full p-2.5 rounded-xl border border-slate-300 bg-slate-50 text-sm" placeholder="Intitulé de la session" /></label>

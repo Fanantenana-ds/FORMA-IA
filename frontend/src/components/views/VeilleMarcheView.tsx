@@ -13,7 +13,8 @@ import {
   CalendarClock,
   Globe2,
   Bot,
-  Keyboard
+  Keyboard,
+  X
 } from 'lucide-react';
 import { VeilleMarche, MenuSection } from '../../types';
 import { apiService } from '../../services/api';
@@ -28,6 +29,7 @@ interface VeilleMarcheViewProps {
   veilles: VeilleMarche[];
   onNavigateToSection?: (section: MenuSection) => void;
   onSelectMarketForDoc?: (market: VeilleMarche) => void;
+  onTrackDossier?: (opportunityId: string) => void;
   /** Recharge les données de l'application après un enregistrement. */
   onRefreshData?: () => Promise<void> | void;
   /** Direction et Assistants : peuvent lancer la détection automatique et accepter des marchés. */
@@ -56,6 +58,7 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
   veilles: acceptedList,
   onNavigateToSection,
   onSelectMarketForDoc,
+  onTrackDossier,
   onRefreshData,
   canTriggerDetection = false
 }) => {
@@ -73,14 +76,29 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
   const [hasSearched, setHasSearched] = useState<boolean>(cached !== null);
+  const [hiddenMarkets, setHiddenMarkets] = useState<Set<string>>(() => new Set());
+  const [lastHidden, setLastHidden] = useState<string | null>(null);
 
   // Mémorise la dernière recherche le temps de la session
   useEffect(() => {
     if (hasSearched) veilleCache.set({ query, markets: foundList });
   }, [foundList, query, hasSearched]);
 
-  const trouvesList = foundList.filter((v) => matches(v, filter));
-  const acceptesFiltered = acceptedList.filter((v) => matches(v, filter));
+  const visibleMatch = (market: VeilleMarche) => !hiddenMarkets.has(market.id) && matches(market, filter);
+  const trouvesList = foundList.filter(visibleMatch);
+  const acceptesFiltered = acceptedList.filter(visibleMatch);
+
+  const hideMarketButton = (market: VeilleMarche) => (
+    <button type="button" title="Masquer cette opportunité" aria-label={`Masquer l’opportunité ${market.titre}`}
+      disabled={acceptingId === market.id}
+      onClick={() => {
+        setHiddenMarkets(previous => new Set(previous).add(market.id));
+        setLastHidden(market.id);
+      }}
+      className="grid size-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-white text-brand-navy transition-colors hover:border-brand-gold hover:bg-brand-gold/10 disabled:opacity-50">
+      <X size={15} aria-hidden="true" />
+    </button>
+  );
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,6 +144,7 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
     setErrorMsg(null);
     try {
       const acceptance = await apiService.acceptMarket(market);
+      onTrackDossier?.(acceptance.opportunity.id);
       setFoundList((prev) => prev.filter((m) => m.id !== market.id));
       if (onRefreshData) await onRefreshData();
       setActiveTab('acceptes');
@@ -142,6 +161,7 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
   const handleOpenDocGenerator = (market: VeilleMarche) => {
     // Présélectionne l'opportunité dans le CRM via sessionStorage (pont lu par OpportunitesCrmView)
     try { sessionStorage.setItem('formaia-active-market', market.id); } catch { /* stockage indisponible */ }
+    onTrackDossier?.(market.id);
     if (onSelectMarketForDoc) onSelectMarketForDoc(market);
     if (onNavigateToSection) onNavigateToSection('opportunites_crm');
   };
@@ -150,9 +170,9 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <PageHeader
+      <PageHeader image="veille"
         icon={<Search size={22} />}
-        badge="M1 · Veille IA"
+        badge="Veille IA"
         title="Veille marché IA"
         subtitle="Repérez les appels d'offres et les besoins de formation, puis examinez leur pertinence avant de les integrer au suivi commercial."
       />
@@ -295,6 +315,21 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
       </div>
 
       {/* LIST 1 : MARCHES TROUVES */}
+      {hiddenMarkets.size > 0 && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs text-brand-navy">
+          <span>Opportunité masquée dans la veille.</span>
+          <div className="flex gap-2">
+            {lastHidden && <button type="button" className="font-bold text-brand-link hover:underline" onClick={() => {
+              setHiddenMarkets(previous => { const next = new Set(previous); next.delete(lastHidden); return next; });
+              setLastHidden(null);
+            }}>Annuler</button>}
+            {(!lastHidden || hiddenMarkets.size > 1) && <button type="button" className="font-bold text-brand-link hover:underline" onClick={() => {
+              setHiddenMarkets(new Set());
+              setLastHidden(null);
+            }}>Tout réafficher</button>}
+          </div>
+        </div>
+      )}
       {activeTab === 'trouves' && (
         <div className="space-y-4">
           {foundList.length > 0 && (
@@ -353,6 +388,7 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
                   >
                     {item.validation === 'validated' ? 'Fiable' : 'À vérifier'}
                   </span>
+                  {hideMarketButton(item)}
                 </div>
               </div>
 
@@ -448,7 +484,10 @@ export const VeilleMarcheView: React.FC<VeilleMarcheViewProps> = ({
                     {item.categorie}
                   </span>
                 </div>
-                <span className="text-xs text-slate-400 font-medium">Enregistré le {item.dateAnalyse}</span>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400 font-medium">Enregistré le {item.dateAnalyse}</span>
+                  {hideMarketButton(item)}
+                </div>
               </div>
 
               <div>

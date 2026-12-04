@@ -103,6 +103,22 @@ const mapInvoice = (f: any): DevisFacture => ({
   sessionId: f.session_id ? String(f.session_id) : undefined
 });
 
+export interface SubmissionNotification {
+  id: string;
+  kind: 'cv' | 'positionnement' | 'post_formation';
+  target_id: string;
+  created_at: string;
+  label: string;
+}
+
+const dossierWritePaths = [
+  /^\/(?:opportunites|offres|projets|sessions|factures|documents)(?:[/?]|$)/,
+  /^\/ia\/(?:tdr|offres|preparation)\/synchroniser(?:\?|$)/,
+  /^\/ia\/offres\/reviews\/[^/]+\/(?:approve|reject)(?:\?|$)/,
+  /^\/ia\/rag\/(?:indexer-document|documents\/[^/]+\/(?:archiver|restaurer))(?:\?|$)/,
+  /^\/ia\/formations\/reviews\/[^/]+\/(?:attestations\/[^/]+\/)?approve(?:\?|$)/,
+];
+
 class ApiService {
   private connected = false;
   private fallback = false;
@@ -110,9 +126,12 @@ class ApiService {
   private ping = '';
   private listeners = new Set<(config: ApiConfig) => void>();
   private unauthorized = new Set<() => void>();
+  private dossierChanges = new Set<() => void>();
   getConfig = (): ApiConfig => ({ baseUrl: API_BASE_URL, isConnected: this.connected, isMockFallback: this.fallback, errorCount: this.errors, lastPingTime: this.ping });
   subscribe = (fn: (config: ApiConfig) => void) => { this.listeners.add(fn); fn(this.getConfig()); return () => this.listeners.delete(fn); };
   onUnauthorized = (fn: () => void) => { this.unauthorized.add(fn); return () => this.unauthorized.delete(fn); };
+  onDossierChange = (fn: () => void) => { this.dossierChanges.add(fn); return () => this.dossierChanges.delete(fn); };
+  notifyDossierChange() { this.dossierChanges.forEach(fn => queueMicrotask(fn)); }
   private notify() { this.ping = new Date().toLocaleTimeString('fr-FR'); this.listeners.forEach(fn => fn(this.getConfig())); }
   private async request<T>(path: string, init: RequestInit = {}, opts: { ia?: boolean; jwtForIA?: boolean; timeout?: number; auth?: boolean } = {}): Promise<T> {
     const controller = new AbortController();
@@ -139,6 +158,9 @@ class ApiService {
         throw new ApiError(message, response.status, detail);
       }
       this.connected = true; this.fallback = false; this.notify();
+      if (init.method && init.method !== 'GET' && init.method !== 'HEAD' && dossierWritePaths.some(route => route.test(path))) {
+        this.notifyDossierChange();
+      }
       if (response.status === 204) return undefined as T;
       const type = response.headers.get('content-type') ?? '';
       return (type.includes('application/json') ? await response.json() : await response.blob()) as T;
@@ -412,6 +434,9 @@ class ApiService {
   async updateOpportunityStatut(id: string, statut: 'EN_ATTENTE' | 'ANALYSEE' | 'DEVIS_TRANSMIS' | 'GAGNEE' | 'ARCHIVEE'): Promise<OpportuniteCRM> { const data = await this.request<any>(`/opportunites/${encodeURIComponent(id)}/statut`, this.json('PATCH', { statut })); return mapOpportunity(data); }
   async createPublicRegistrationLink(kind: 'participant' | 'formateur' | 'post_formation', session_id?: string) { return this.request<{token:string;path:string;kind:string;assessment_question_count?:number}>('/public/links', this.json('POST', { kind, ...(session_id ? {session_id} : {}) })); }
   async getSessionPublicLinks(sessionId: string) { return this.request<{participant?:{token:string;path:string};formateur?:{token:string;path:string};post_formation?:{token:string;path:string}}>(`/public/links/session/${encodeURIComponent(sessionId)}`); }
+  async getSubmissionNotifications() {
+    return this.request<{ items: SubmissionNotification[] }>('/public/notifications');
+  }
   async revokePublicRegistrationLink(token: string) { return this.request<any>(`/public/links/${encodeURIComponent(token)}`, { method: 'DELETE' }); }
   async getPublicRegistration(token: string) { return this.request<any>(`/public/links/${encodeURIComponent(token)}`, {}, {auth:false}); }
   async submitPublicParticipant(token: string, data: {nom:string;prenom:string;email:string;organisation?:string;poste?:string;assessment_attempt_id?:string;answers?:Array<{question_id:string;answer:string}>}) { return this.request<any>(`/public/links/${encodeURIComponent(token)}/participant`, this.json('POST', data), {auth:false}); }
@@ -438,7 +463,7 @@ class ApiService {
   async rectifyOfferTechnique(body: unknown) { return this.request<any>('/ia/offres/rectifier-technique', this.json('POST', body), { ia: true, timeout: 120000 }); }
   async rectifyOfferFinanciere(body: unknown) { return this.request<any>('/ia/offres/rectifier-financiere', this.json('POST', body), { ia: true, timeout: 120000 }); }
   async getOfferReviews() { return this.request<any>('/ia/offres/reviews', {}, { ia: true, timeout: 30000 }); }
-  async getOfferReview(id: string) { return this.request<any>(`/ia/offres/reviews/${id}`, {}, { ia: true }); }
+  async getOfferReview(id: string) { return this.request<any>(`/ia/offres/reviews/${encodeURIComponent(id)}`, {}, { ia: true }); }
   async deleteOfferReview(id: string) { return this.request<any>(`/ia/offres/reviews/${id}`, { method: 'DELETE' }, { ia: true }); }
   async approveOfferReview(id: string, reviewer_note = 'OK') { return this.request(`/ia/offres/reviews/${id}/approve`, this.json('POST', { reviewer_note }), { ia: true }); }
   async rejectOfferReview(id: string, reason: string) { return this.request(`/ia/offres/reviews/${id}/reject`, this.json('POST', { reason }), { ia: true }); }

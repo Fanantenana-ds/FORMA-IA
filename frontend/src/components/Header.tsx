@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { UserRole, AuthUser, MenuSection, ROLE_LABELS } from '../types';
 import { useLanguage } from '../contexts/LanguageContext';
+import { SubmissionNotifications } from './SubmissionNotifications';
+import type { SubmissionNotification } from '../services/api';
 
 /** Initiales (2 max) à partir du nom complet. */
 const getInitials = (name: string): string =>
@@ -29,6 +31,7 @@ interface HeaderProps {
   avatarUrl: string | null;
   searchItems: HeaderSearchItem[];
   onNavigate: (section: MenuSection) => void;
+  onOpenNotification: (item: SubmissionNotification) => void;
   onToggleSidebar: () => void;
   isSidebarOpen: boolean;
   onOpenAuthModal: (mode?: 'login' | 'register') => void;
@@ -50,13 +53,13 @@ export interface HeaderSearchItem {
 
 const SECTION_LABELS: Partial<Record<MenuSection, string>> = {
   tableau_de_bord:      'Tableau de bord',
-  veille_marche:        'Veille & Détection · M1',
-  opportunites_crm:     'Opportunités · TDR · Offres · M2–M3',
+  veille_marche:        'Veille & Détection',
+  opportunites_crm:     'Opportunités · TDR · Offres',
   dossiers_formation:   'Dossiers de formation',
-  formateurs_staff:     'Formateurs & Staff · M4',
-  sessions_groupes:     'Sessions & Présences · M4–M5',
+  formateurs_staff:     'Formateurs & Staff',
+  sessions_groupes:     'Sessions & Présences',
   espace_ia:            'Espace IA · Validations',
-  facturation_devis:    'Facturation & Devis · M7',
+  facturation_devis:    'Facturation & Devis',
   suivi_presences:      'Suivi des présences',
   evaluation_competences: 'Évaluation des compétences',
   gestion_utilisateurs: 'Gestion des utilisateurs',
@@ -69,6 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
   avatarUrl,
   searchItems,
   onNavigate,
+  onOpenNotification,
   onToggleSidebar,
   isSidebarOpen,
   onOpenAuthModal,
@@ -147,7 +151,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Barre de recherche */}
         <div className="relative min-w-0 w-full max-w-sm" ref={searchRef}>
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-brand-navy" size={15} />
           <input
             type="text"
             role="combobox"
@@ -167,7 +171,7 @@ export const Header: React.FC<HeaderProps> = ({
               if (e.key === 'Enter' && filteredSearchItems[activeSearchIndex]) { e.preventDefault(); selectSearchItem(filteredSearchItems[activeSearchIndex]); }
             }}
             placeholder="Rechercher session, opportunité, facture…"
-            className="h-9 w-full rounded-full border border-slate-200 bg-slate-50 pl-10 pr-4 text-sm text-slate-800 placeholder:text-slate-400 placeholder:text-xs transition-all focus:border-[#0B1F4D]/40 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#0B1F4D]/10"
+            className="h-9 w-full rounded-full border border-slate-200 bg-brand-canvas pl-10 pr-4 text-sm text-brand-heading placeholder:text-brand-neutralGray placeholder:text-xs transition-all focus:border-brand-link focus:bg-brand-surface focus:outline-none focus:ring-2 focus:ring-brand-link/15"
           />
           {showSearchResults && (
             <div id="header-search-results" role="listbox" aria-label="Résultats" className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
@@ -261,6 +265,12 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Séparateur */}
         <div className="h-5 w-px bg-slate-200" />
+
+        {authUser?.role === 'Dir.' && (
+          <div key={authUser.id} className="shrink-0">
+            <SubmissionNotifications userId={authUser.id} onOpen={onOpenNotification} />
+          </div>
+        )}
 
         {/* Profil utilisateur */}
         {authUser ? (

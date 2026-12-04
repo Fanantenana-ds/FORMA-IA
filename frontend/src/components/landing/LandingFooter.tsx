@@ -1,3 +1,4 @@
+import { MapPin, Phone, Mail, Globe, Clock } from 'lucide-react';
 import React from 'react';
 
 const QUICK_LINKS = [
@@ -46,17 +47,17 @@ export const LandingFooter: React.FC = () => (
         <div className="lg:col-span-3 space-y-3">
           <p className="text-sm font-bold uppercase tracking-wider text-white">Contact &amp; Siège</p>
           <ul className="space-y-2.5 text-sm text-slate-400">
-            <li className="flex items-start"><span className="mr-2 text-brand-gold">📍</span><span>Antananarivo, Madagascar</span></li>
-            <li className="flex items-center"><span className="mr-2 text-brand-gold">📞</span><span>+261 34 12 345 67</span></li>
+            <li className="flex items-start"><MapPin size={18} className="mr-2 shrink-0 text-brand-gold" aria-hidden="true" /><span>Antananarivo, Madagascar</span></li>
+            <li className="flex items-center"><Phone size={18} className="mr-2 shrink-0 text-brand-gold" aria-hidden="true" /><span>+261 34 12 345 67</span></li>
             <li className="flex items-center">
-              <span className="mr-2 text-brand-gold">✉️</span>
+              <Mail size={18} className="mr-2 shrink-0 text-brand-gold" aria-hidden="true" />
               <a className="hover:text-brand-gold" href="mailto:contact@altiora-prest.mg">contact@altiora-prest.mg</a>
             </li>
             <li className="flex items-center">
-              <span className="mr-2 text-brand-gold">🌐</span>
+              <Globe size={18} className="mr-2 shrink-0 text-brand-gold" aria-hidden="true" />
               <a className="hover:text-brand-gold" href="https://www.altiora-prest.mg" rel="noopener noreferrer" target="_blank">www.altiora-prest.mg</a>
             </li>
-            <li className="flex items-center text-xs text-slate-500 pt-1"><span className="mr-2">🕐</span><span>Lun - Ven : 8h00 - 17h00</span></li>
+            <li className="flex items-center text-xs text-slate-500 pt-1"><Clock size={18} className="mr-2 shrink-0 text-brand-gold" aria-hidden="true" /><span>Lun - Ven : 8h00 - 17h00</span></li>
           </ul>
         </div>
 

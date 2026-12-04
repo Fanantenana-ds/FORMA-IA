@@ -187,15 +187,9 @@ def generate_report_docx(report_data: dict[str, Any]) -> bytes:
     stats = report_data.get("statistiques_participants") or {}
     metadata = report_data.get("metadata") or {}
 
-    brand = document.add_paragraph()
-    brand.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    brand.paragraph_format.space_before = Pt(42)
-    if LOGO_PATH.is_file():
-        brand.add_run().add_picture(str(LOGO_PATH), width=Inches(1.6))
-
     kicker = document.add_paragraph()
     kicker.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    kicker.paragraph_format.space_before = Pt(20)
+    kicker.paragraph_format.space_before = Pt(72)
     run = kicker.add_run("RAPPORT FINAL DE FORMATION")
     run.bold = True
     run.font.name = "Aptos Display"

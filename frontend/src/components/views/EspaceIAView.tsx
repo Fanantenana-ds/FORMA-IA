@@ -216,26 +216,34 @@ const HitlActionBar: React.FC<{
   onNoteChange: (v: string) => void;
   onApprove: () => void;
   onReject: () => void;
-  onCorrectDocument: () => void;
-  onRequestCorrection: (feedback: string) => Promise<void>;
+  onRequestCorrection: (feedback: string) => Promise<boolean>;
   onDownloadReport?: () => void;
   onDownloadReportDocx?: () => void;
   reportDownloadBusy?: boolean;
   reportDocxDownloadBusy?: boolean;
-}> = ({ selected, busy, reviewLoading, documentEdit, reviewNote, onNoteChange, onApprove, onReject, onCorrectDocument, onRequestCorrection, onDownloadReport, onDownloadReportDocx, reportDownloadBusy, reportDocxDownloadBusy }) => {
+  correctionError?: string;
+}> = ({ selected, busy, reviewLoading, documentEdit, reviewNote, onNoteChange, onApprove, onReject, onRequestCorrection, onDownloadReport, onDownloadReportDocx, reportDownloadBusy, reportDocxDownloadBusy, correctionError }) => {
   const [correctionMode, setCorrectionMode] = React.useState(false);
   const [correctionText, setCorrectionText] = React.useState('');
   const [correctionBusy, setCorrectionBusy] = React.useState(false);
   const agent = String(selected?.agent_id ?? '');
   const isDocAgent = documentCorrectionAgents.includes(agent);
-  // Correction IA disponible pour tous les agents sauf attestations (correction par participant)
-  const isGenericCorrectable = !documentCorrectionAgents.includes(agent) && agent !== 'agent_5_attestations';
   const isPending = selected?.status === 'pending_review' || !selected?.status;
+
+  useEffect(() => {
+    setCorrectionMode(false);
+    setCorrectionText('');
+  }, [selected?.review_id]);
 
   const handleGenericCorrection = async () => {
     if (correctionText.trim().length < 5) return;
     setCorrectionBusy(true);
-    try { await onRequestCorrection(correctionText.trim()); setCorrectionMode(false); setCorrectionText(''); }
+    try {
+      if (await onRequestCorrection(correctionText.trim())) {
+        setCorrectionMode(false);
+        setCorrectionText('');
+      }
+    }
     finally { setCorrectionBusy(false); }
   };
 
@@ -263,17 +271,19 @@ const HitlActionBar: React.FC<{
             Correction demandée à l'IA
           </div>
           <p className="text-[11px] text-indigo-700 leading-relaxed">
-            Décrivez précisément ce qui doit être modifié. L'IA va régénérer une nouvelle version complète en tenant compte de votre demande.
+            Décrivez le passage à modifier. Relisez la version corrigée avant de l’approuver.
           </p>
           <textarea
             autoFocus
             disabled={correctionBusy}
+            maxLength={2000}
             value={correctionText}
             onChange={e => setCorrectionText(e.target.value)}
-            placeholder="Ex: « Les recommandations sont trop vagues — rends-les plus concrètes avec des actions spécifiques. »&#10;Ex: « Ajouter une section sur les points d'amélioration de la formation. »"
+            placeholder="Ex. : Rendre les recommandations plus concrètes en proposant des actions précises."
             rows={4}
             className="w-full resize-y rounded-lg border border-indigo-300 bg-white p-3 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
           />
+          {correctionError && <p role="alert" className="text-xs font-semibold text-red-700">{correctionError}</p>}
           <div className="flex justify-end gap-2">
             <button type="button" disabled={correctionBusy} onClick={() => { setCorrectionMode(false); setCorrectionText(''); }} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600">
               Annuler
@@ -317,17 +327,9 @@ const HitlActionBar: React.FC<{
                 className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 hover:bg-red-100 disabled:opacity-50">
                 <X size={13}/>Rejeter
               </button>
-              {/* Correction doc (TDR/offres) */}
-              {isDocAgent && !documentEdit && (
-                <button disabled={busy || reviewLoading || documentEdit !== null} onClick={onCorrectDocument}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100 disabled:opacity-50">
-                  {busy ? <><Loader2 size={13} className="animate-spin"/>Correction…</> : <><Sparkles size={13}/>Corriger (TDR/Offre)</>}
-                </button>
-              )}
-              {/* Correction générique IA — tous les agents sauf doc-agents et attestations */}
-              {isPending && isGenericCorrectable && !documentEdit && (
-                <button type="button" disabled={busy} onClick={() => setCorrectionMode(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-extrabold text-indigo-700 hover:bg-indigo-100 disabled:opacity-50">
+              {isPending && agent !== 'agent_5_attestations' && !documentEdit && (
+                <button type="button" disabled={busy || reviewLoading} onClick={() => { setCorrectionText(reviewNote); setCorrectionMode(true); }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-brand-navy/20 bg-brand-navy/5 px-3 py-2 text-xs font-extrabold text-brand-navy hover:border-brand-gold disabled:opacity-50">
                   <Sparkles size={13}/>Demander une correction à l'IA
                 </button>
               )}
@@ -344,7 +346,7 @@ const HitlActionBar: React.FC<{
   );
 };
 
-export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean; onNavigateToSection?: (section: MenuSection) => void; dashboardStats?: Record<string, unknown> | null }> = ({ readOnly = false, trainerMode = false, onNavigateToSection, dashboardStats }) => {
+export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean; onNavigateToSection?: (section: MenuSection) => void; onTrackDossier?: (opportunityId: string) => void; dashboardStats?: Record<string, unknown> | null }> = ({ readOnly = false, trainerMode = false, onNavigateToSection, onTrackDossier, dashboardStats }) => {
   const [tab, setTab] = useState<Tab>(() => {
     if (readOnly) return 'supports';
     try {
@@ -583,6 +585,11 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
         return { hash, entry };
       }));
       if (cancelled) return;
+      if (results.some(result => {
+        if (result.status !== 'fulfilled') return false;
+        const status = result.value.entry?.statut ?? result.value.entry?.statut_indexation;
+        return status === 'indexe' || status === 'deja_indexe';
+      })) apiService.notifyDossierChange();
       setSupports(previous => {
         const latest = new Map<string, any>(results.filter((r): r is PromiseFulfilledResult<{hash: string; entry: any}> => r.status === 'fulfilled').map(r => [r.value.hash, r.value.entry]));
         return previous.map(support => {
@@ -601,7 +608,11 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
   // Scroll automatique vers le bas à chaque nouveau message
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  const openReview = async (item: any) => {
+  const reviewTrackRequest = useRef(0);
+  useEffect(() => () => { reviewTrackRequest.current += 1; }, [tab]);
+
+  const openReview = async (item: any, trackDossier = false) => {
+    const request = ++reviewTrackRequest.current;
     setSelected(item); setReviewLoading(true); setError(''); setDocumentEdit(null);
     setAttestationPreview(current => { if (current) URL.revokeObjectURL(current.url); return null; });
     try {
@@ -611,6 +622,13 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
       const data = isRag ? await apiService.getRagReview(id) : isOffer ? await apiService.getOfferReview(id) : await apiService.getReview(id);
       const detail = unwrapReview(data);
       setSelected(detail && typeof detail === 'object' ? detail : item);
+      if (trackDossier && onTrackDossier && request === reviewTrackRequest.current
+        && ['agent_m2_tdr', 'agent_m3_technique', 'agent_m3_financiere', 'agent_m3_complete'].includes(detail?.agent_id)) {
+        const inputs = detail.data?._inputs;
+        const opportunityId = detail.data?.opportunite_id ?? detail.opportunite_id
+          ?? inputs?.brief?.opportunite_id ?? inputs?.session_info?.opportunite_id ?? inputs?.tdr_data?.opportunite_id;
+        if (typeof opportunityId === 'string' && opportunityId) onTrackDossier(opportunityId);
+      }
     }
     catch (e) { setError(errorText(e)); }
     finally { setReviewLoading(false); }
@@ -679,17 +697,16 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
     } catch (e) { setError(errorText(e)); }
     finally { setBusy(false); }
   };
-  const correctDocument = async () => {
+  const correctDocument = async (feedback: string) => {
     const id = String(selected?.review_id ?? selected?.id ?? '');
     const agent = String(selected?.agent_id ?? '');
-    const feedback = reviewNote.trim();
-    if (!id || !['agent_m2_tdr', 'agent_m3_technique', 'agent_m3_financiere'].includes(agent)) return;
-    if (feedback.length < 5) { setError('Décrivez la correction souhaitée en au moins 5 caractères.'); return; }
+    if (!id || !documentCorrectionAgents.includes(agent)) return false;
+    if (feedback.length < 5) { setError('Décrivez la correction souhaitée en au moins 5 caractères.'); return false; }
     const found = workflowForReview(id);
     const workflow = found?.workflow;
     if (agent !== 'agent_m2_tdr' && !workflow) {
       setError("Le dossier source de cette offre n'est plus disponible dans cette session du navigateur. Ouvrez le dossier marché avant de demander une correction.");
-      return;
+      return false;
     }
     setBusy(true); setError(''); setNotice('');
     try {
@@ -738,7 +755,8 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
       setNotice("Nouvelle version créée. Vérifiez-la avant de l'approuver.");
       await loadReviews();
       await openReview({ review_id: result.review_id, agent_id: agent });
-    } catch (e) { setError(errorText(e)); }
+      return true;
+    } catch (e) { setError(errorText(e)); return false; }
     finally { setBusy(false); }
   };
   const downloadReport = async () => {
@@ -850,7 +868,7 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
                   rapport: selected?.data?.interpretation ?? selected?.summary ?? ''
                 }
               });
-              actionNotice = `Satisfaction M5 validée ; le rapport M4 du formateur est créé et attend sa validation${result.review_id ? ` (${result.review_id})` : ''}.`;
+              actionNotice = `Analyse de satisfaction validée ; le rapport d’évaluation du formateur est créé et attend sa validation${result.review_id ? ` (${result.review_id})` : ''}.`;
             }
           }
           if (agent.includes('forms')) {
@@ -949,9 +967,11 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
           const indexed = result.data ?? result;
           const status = indexed.statut;
           setSupports(previous => previous.map(support => (support.hash ?? support.doc_hash) === uploaded.hash ? { ...support, ...indexed } : support));
-          if (status === 'indexe' || status === 'erreur' || status === 'ocr_necessaire' || status === 'non_indexable_image') {
+          const completed = status === 'indexe' || status === 'deja_indexe';
+          if (completed) apiService.notifyDossierChange();
+          if (completed || status === 'erreur' || status === 'ocr_necessaire' || status === 'non_indexable_image') {
             await loadSupports(code, sessionId);
-            setNotice(status === 'indexe' ? `Support indexé et rattaché à la formation ${code}. Les recherches ciblées utiliseront ce document.` : result.data?.message || result.message || `L'indexation du document a terminé avec le statut « ${supportStatusLabel[status] ?? status} ».`);
+            setNotice(completed ? `Support indexé et rattaché à la formation ${code}. Les recherches ciblées utiliseront ce document.` : result.data?.message || result.message || `L'indexation du document a terminé avec le statut « ${supportStatusLabel[status] ?? status} ».`);
             break;
           }
           if (attempt === 11) { await loadSupports(code, sessionId); setNotice(`Support rattaché à la session ; l'indexation continue en arrière-plan. Son statut reste visible dans la liste des supports.`); }
@@ -1071,7 +1091,7 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
   ];
   return <div className="space-y-6 animate-in fade-in duration-300">
     <ConfirmDialog {...dialogProps} />
-    <PageHeader
+    <PageHeader image="ia"
       icon={<Zap size={22} />}
       badge="Pipeline IA"
       title="Espace IA"
@@ -1118,7 +1138,7 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
 
     {tab === 'reviews' && <div className="grid lg:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.2fr)] gap-4">
       <section className={panel}><div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-extrabold text-[#11162A]">À valider</h2><div className="flex items-center gap-2"><span className="text-xs bg-emerald-50 text-emerald-700 rounded-full px-2.5 py-1 font-bold">{reviews.length}</span><button type="button" onClick={() => void refreshReviews()} disabled={reviewsLoading} className="rounded-lg border border-slate-200 px-2.5 py-1.5 text-[11px] font-bold text-slate-600 disabled:opacity-50">{reviewsLoading ? 'Actualisation…' : 'Actualiser'}</button></div></div>
-        {reviews.length ? <div className="space-y-2">{reviews.map((r, i) => { const id = String(r.review_id ?? r.id ?? i); return <div key={id} className={`flex items-center gap-2 rounded-xl border p-2 ${selected?.review_id === id ? 'border-[#0B1F4D] bg-emerald-50/50' : 'border-slate-200 hover:border-slate-300'}`}><button onClick={() => openReview(r)} className="min-w-0 flex-1 p-1 text-left"><div className="truncate font-bold text-sm text-[#11162A]">{r.title ?? r.titre ?? r.summary ?? r.agent_id ?? 'Contenu généré'}</div><div className="mt-1 truncate text-[11px] text-slate-500">{r.agent_id ?? r.type ?? 'Agent IA'} · {r.created_at ? new Date(r.created_at).toLocaleString('fr-FR') : r.date_creation ?? ''}</div></button><button type="button" aria-label={`Supprimer la validation ${id}`} title="Supprimer cette validation" disabled={deletingReviewId !== '' || busy} onClick={() => void deleteReview(r)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100 disabled:cursor-wait disabled:opacity-50">{deletingReviewId === id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}</button></div>; })}</div> : reviewsLoading ? <p className="text-xs text-slate-500">Chargement des validations…</p> : <p className="text-xs text-slate-500">Aucun contenu en attente de validation.</p>}
+        {reviews.length ? <div className="space-y-2">{reviews.map((r, i) => { const id = String(r.review_id ?? r.id ?? i); return <div key={id} className={`flex items-center gap-2 rounded-xl border p-2 ${selected?.review_id === id ? 'border-[#0B1F4D] bg-emerald-50/50' : 'border-slate-200 hover:border-slate-300'}`}><button onClick={() => openReview(r, true)} className="min-w-0 flex-1 p-1 text-left"><div className="truncate font-bold text-sm text-[#11162A]">{r.title ?? r.titre ?? r.summary ?? r.agent_id ?? 'Contenu généré'}</div><div className="mt-1 truncate text-[11px] text-slate-500">{r.agent_id ?? r.type ?? 'Agent IA'} · {r.created_at ? new Date(r.created_at).toLocaleString('fr-FR') : r.date_creation ?? ''}</div></button><button type="button" aria-label={`Supprimer la validation ${id}`} title="Supprimer cette validation" disabled={deletingReviewId !== '' || busy} onClick={() => void deleteReview(r)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-100 bg-red-50 text-red-600 transition hover:bg-red-100 disabled:cursor-wait disabled:opacity-50">{deletingReviewId === id ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}</button></div>; })}</div> : reviewsLoading ? <p className="text-xs text-slate-500">Chargement des validations…</p> : <p className="text-xs text-slate-500">Aucun contenu en attente de validation.</p>}
       </section>
       <section className={panel}>{selected ? <><div className="flex items-start justify-between gap-3"><div><h2 className="font-extrabold text-[#11162A]">{selected.summary ?? selected.title ?? 'Aperçu du contenu à valider'}</h2><p className="text-[11px] text-slate-500 mt-1">{selected.agent_id ?? selected.type ?? selected.review_id} · {selected.criticity ?? ''} · {selected.created_at ? new Date(selected.created_at).toLocaleString('fr-FR') : ''}</p></div><div className="flex items-center gap-2">{selected.agent_id === 'agent_5_attestations' && selected.status === 'approved' && <button type="button" disabled={attestationBusy !== ''} onClick={()=>void downloadAttestationZip()} className="flex items-center gap-1.5 rounded-lg bg-[#11162A] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"><Archive size={14}/>Télécharger le ZIP</button>}{selected.agent_id === 'agent_6_report' && selected.status === 'approved' && <><button type="button" disabled={reportDocxDownloadBusy || reportDownloadBusy} onClick={()=>void downloadReportDocx()} className="flex items-center gap-1.5 rounded-lg bg-[#0B1F4D] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"><Download size={14}/>{reportDocxDownloadBusy ? 'Génération Word…' : 'Télécharger Word'}</button><button type="button" disabled={reportDownloadBusy || reportDocxDownloadBusy} onClick={()=>void downloadReport()} className="flex items-center gap-1.5 rounded-lg bg-[#0B1F4D] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"><Download size={14}/>{reportDownloadBusy ? 'Génération PDF…' : 'Télécharger PDF'}</button></>}<button onClick={() => setSelected(null)} className="p-1.5 text-slate-400 hover:text-slate-700"><X size={16} /></button></div></div>{!reviewLoading && !documentEdit && editableDocument(selected) && <button type="button" onClick={() => setDocumentEdit(structuredClone(editableDocument(selected)))} className="mt-3 rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">Modifier manuellement</button>}{reviewLoading ? <div className="mt-6 flex min-h-48 items-center justify-center gap-2 text-sm font-semibold text-slate-500"><Loader2 size={18} className="animate-spin text-[#0B1F4D]" />Chargement du dossier…</div> : <>{documentEdit ? <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3"><p className="mb-3 text-xs text-blue-900">Modifiez les champs, enregistrez, puis approuvez la version mise à jour. Les montants calculés de l'offre financière restent à ajuster dans le dossier marché.</p><div className="max-h-[560px] overflow-auto rounded-lg bg-white p-3"><DocumentFields value={documentEdit} onChange={(path, value) => setDocumentEdit(current => current ? setDocumentField(current, path, value) : null)} allowNumbers={selected.agent_id !== 'agent_m3_financiere'} /></div><div className="mt-3 flex justify-end gap-2"><button type="button" onClick={() => setDocumentEdit(null)} className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-700">Annuler</button><button type="button" disabled={busy} onClick={() => void saveManualDocument()} className="rounded-lg bg-blue-800 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Enregistrer les modifications</button></div></div> : selected.agent_id === 'agent_5_attestations' ? <div className="mt-4 space-y-4"><div className="grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-emerald-50 p-3"><div className="text-[10px] font-bold uppercase text-emerald-700">Attestations préparées</div><div className="mt-1 text-2xl font-extrabold text-emerald-800">{selected.data?.total_pdf_generated ?? selected.data?.attestations?.length ?? 0}</div></div><div className="rounded-xl bg-slate-50 p-3"><div className="text-[10px] font-bold uppercase text-slate-500">Lot de formation</div><div className="mt-1 truncate text-sm font-extrabold text-[#11162A]">{selected.meta?.session_title ?? selected.data?.session_id ?? 'Session'}</div></div><div className="rounded-xl bg-amber-50 p-3"><div className="text-[10px] font-bold uppercase text-amber-700">Validation</div><div className="mt-1 text-sm font-extrabold text-amber-800">{selected.status === 'approved' ? 'Lot approuvé' : 'Requise avant remise'}</div></div></div><div className="space-y-3">{(selected.data?.attestations ?? []).map((item:any)=><article key={item.numero_unique} className="overflow-hidden rounded-2xl border border-slate-200 bg-white"><div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 p-4"><div><div className="flex flex-wrap items-center gap-2"><h3 className="font-extrabold text-[#11162A]">{[item.participant?.prenom,item.participant?.nom].filter(Boolean).join(' ') || item.participant?.nom}</h3><span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-extrabold text-emerald-800">{item.participant?.taux_presence != null ? `${item.participant.taux_presence}% de présence` : 'Éligible · ≥75%'}</span><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${item.approval_status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{item.approval_status === 'approved' ? 'Approuvée' : 'À valider'}</span></div><p className="mt-1 text-[11px] text-slate-500">{item.numero_unique} · {item.content?.details?.formation ?? ''}</p></div><div className="flex flex-wrap gap-2"><button type="button" disabled={attestationBusy!==''} onClick={()=>void previewAttestation(item)} className="flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"><Eye size={14}/>{attestationBusy===item.numero_unique?'Ouverture…':'Aperçu PDF'}</button>{item.approval_status === 'approved' ? <button type="button" disabled={attestationBusy!==''} onClick={()=>void downloadAttestation(item)} className="flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"><Download size={14}/>Télécharger</button> : item.approval_status !== 'approved' && <button type="button" disabled={attestationBusy!==''} onClick={()=>void approveOneAttestation(item)} className="flex items-center gap-1.5 rounded-lg bg-[#0B1F4D] px-3 py-2 text-[11px] font-bold text-white disabled:opacity-50"><Check size={14}/>{attestationBusy===item.numero_unique?'Validation…':'Approuver'}</button>}</div></div>{attestationPreview?.numero === item.numero_unique && <iframe title={`Aperçu ${item.numero_unique}`} src={attestationPreview.url} className="h-[520px] w-full bg-slate-100"/>}</article>)}</div><div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-[11px] leading-relaxed text-blue-900">Vérifiez le nom, les dates, les compétences et le numéro de chaque document. Les téléchargements individuels et le ZIP sont ouverts après validation.</div></div> : selected.agent_id === 'agent_6_report' ? <div className="mt-4 space-y-4">
   {/* KPIs résumé */}
@@ -1149,6 +1169,7 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
   {selected.status !== 'approved' && <div className="rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-[11px] leading-relaxed text-blue-900">Vérifiez le contenu du rapport. Après approbation, le PDF ALTIORA sera disponible au téléchargement.</div>}
 </div> : <div className="mt-4"><ReviewContent value={selected} /></div>}<HitlActionBar
   selected={selected}
+  correctionError={error}
   busy={busy}
   reviewLoading={reviewLoading}
   documentEdit={documentEdit}
@@ -1156,14 +1177,19 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
   onNoteChange={v => setReviewNote(v)}
   onApprove={() => reviewAction(true)}
   onReject={() => reviewAction(false)}
-  onCorrectDocument={() => void correctDocument()}
   onDownloadReport={selected?.agent_id === 'agent_6_report' && (selected?.status === 'approved' || selected?.status === 'pending_review') ? () => void downloadReport() : undefined}
   onDownloadReportDocx={selected?.agent_id === 'agent_6_report' && (selected?.status === 'approved' || selected?.status === 'pending_review') ? () => void downloadReportDocx() : undefined}
   reportDownloadBusy={reportDownloadBusy}
   reportDocxDownloadBusy={reportDocxDownloadBusy}
   onRequestCorrection={async (feedback) => {
     const id = String(selected?.review_id ?? selected?.id ?? '');
-    if (!id) return;
+    if (!id) return false;
+    const agent = String(selected?.agent_id ?? '');
+    const workflow = workflowForReview(id)?.workflow;
+    const canRegenerate = agent === 'agent_m2_tdr' ? Boolean(selected?.data?._inputs?.brief || workflow?.tdrBrief)
+      : agent === 'agent_m3_technique' ? Boolean(workflow?.generatedTdr)
+      : agent === 'agent_m3_financiere' && Boolean(workflow?.techniqueApproved && workflow?.techniqueDocument);
+    if (canRegenerate) return correctDocument(feedback);
     setBusy(true); setError(''); setNotice('');
     try {
       const result = await apiService.requestReviewCorrection(id, feedback);
@@ -1172,7 +1198,8 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
       setNotice('Nouvelle version corrigée créée — vérifiez-la avant approbation.');
       await loadReviews();
       if (result.review_id) await openReview({ review_id: result.review_id, agent_id: selected?.agent_id });
-    } catch (e) { setError(errorText(e)); }
+      return true;
+    } catch (e) { setError(errorText(e)); return false; }
     finally { setBusy(false); }
   }}
 /></>}</> : <div className="h-full min-h-56 flex flex-col items-center justify-center text-center text-slate-400"><FileText size={30} className="mb-2" /><p className="text-xs font-semibold">Sélectionnez un contenu pour le consulter.</p></div>}</section>
@@ -1181,7 +1208,7 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
     {tab === 'history' && <div className="grid gap-4 lg:grid-cols-[minmax(260px,0.8fr)_minmax(0,1.2fr)]">
       <section className={panel}><div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-extrabold text-[#11162A]">Décisions conservées</h2><p className="mt-1 text-xs text-slate-500">TDR, offres et autres contenus soumis à validation humaine.</p></div><button type="button" onClick={() => void loadHistory().catch(e => setError(errorText(e)))} className="text-xs font-bold text-[#0B1F4D]">Actualiser</button></div>
         <div className="mb-4 flex flex-wrap gap-2">{(['all', 'approved', 'rejected'] as const).map(status => <button key={status} type="button" onClick={() => setHistoryStatus(status)} className={`rounded-full px-3 py-1.5 text-xs font-bold ${historyStatus === status ? 'bg-[#11162A] text-white' : 'bg-slate-100 text-slate-600'}`}>{status === 'all' ? 'Toutes' : status === 'approved' ? 'Approuvées' : 'Rejetées'}</button>)}</div>
-        <div className="max-h-[620px] space-y-2 overflow-auto">{history.filter(item => historyStatus === 'all' || item.status === historyStatus).map((item: any) => { const id = String(item.review_id ?? item.id); return <div key={id} className={`relative rounded-xl border ${selected?.review_id === id ? 'border-[#0B1F4D] bg-emerald-50/50' : 'border-slate-200 hover:border-slate-300'}`}><button type="button" onClick={() => void openReview(item)} className="w-full p-3 text-left"><span className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${item.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>{item.status === 'approved' ? 'Approuvé' : 'Rejeté'}</span><strong className="block text-sm text-[#11162A]">{item.summary ?? item.agent_id ?? 'Contenu IA'}</strong><span className="mt-1 block text-[11px] text-slate-500">{item.agent_id} · {item.reviewed_at ? new Date(item.reviewed_at).toLocaleString('fr-FR') : 'Date non renseignée'}</span></button><button type="button" disabled={busy} title="Supprimer définitivement" onClick={async () => { if (!confirm('Supprimer définitivement cette décision de l\'historique ?')) return; setBusy(true); setError(''); try { await apiService.deleteHistoryReview(id); if (selected?.review_id === id) setSelected(null); await loadHistory(); setNotice('Décision supprimée de l\'historique.'); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } }} className="absolute right-2 top-2 rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><Trash2 size={13} /></button></div>; })}{!history.some(item => historyStatus === 'all' || item.status === historyStatus) && <p className="text-xs text-slate-500">Aucune décision dans cette catégorie.</p>}</div>
+        <div className="max-h-[620px] space-y-2 overflow-auto">{history.filter(item => historyStatus === 'all' || item.status === historyStatus).map((item: any) => { const id = String(item.review_id ?? item.id); return <div key={id} className={`relative rounded-xl border ${selected?.review_id === id ? 'border-[#0B1F4D] bg-emerald-50/50' : 'border-slate-200 hover:border-slate-300'}`}><button type="button" onClick={() => void openReview(item, true)} className="w-full p-3 text-left"><span className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${item.status === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>{item.status === 'approved' ? 'Approuvé' : 'Rejeté'}</span><strong className="block text-sm text-[#11162A]">{item.summary ?? item.agent_id ?? 'Contenu IA'}</strong><span className="mt-1 block text-[11px] text-slate-500">{item.agent_id} · {item.reviewed_at ? new Date(item.reviewed_at).toLocaleString('fr-FR') : 'Date non renseignée'}</span></button><button type="button" disabled={busy} title="Supprimer définitivement" onClick={async () => { if (!confirm('Supprimer définitivement cette décision de l\'historique ?')) return; setBusy(true); setError(''); try { await apiService.deleteHistoryReview(id); if (selected?.review_id === id) setSelected(null); await loadHistory(); setNotice('Décision supprimée de l\'historique.'); } catch (e) { setError(errorText(e)); } finally { setBusy(false); } }} className="absolute right-2 top-2 rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"><Trash2 size={13} /></button></div>; })}{!history.some(item => historyStatus === 'all' || item.status === historyStatus) && <p className="text-xs text-slate-500">Aucune décision dans cette catégorie.</p>}</div>
       </section>
       <section className={panel}>{selected ? <><div className="flex items-start justify-between gap-3"><div><h2 className="font-extrabold text-[#11162A]">{selected.summary ?? selected.agent_id ?? 'Décision'}</h2><p className="mt-1 text-xs text-slate-500">{selected.review_id} · {selected.reviewed_at ? new Date(selected.reviewed_at).toLocaleString('fr-FR') : ''}</p></div><button type="button" onClick={() => setSelected(null)} className="text-slate-500"><X size={16} /></button></div>{reviewLoading ? <p className="mt-4 text-xs text-slate-500">Chargement…</p> : <><div className="mt-4 rounded-xl bg-slate-50 p-3 text-xs text-slate-700"><strong>{selected.status === 'approved' ? 'Note de validation' : 'Motif du rejet'}</strong><p className="mt-1 whitespace-pre-wrap">{selected.status === 'approved' ? selected.reviewer_note || 'Aucune note' : selected.rejection_reason || 'Aucun motif'}</p>{selected.manual_edits_count > 0 && <p className="mt-2">Modifications manuelles avant décision : {selected.manual_edits_count}</p>}</div><div className="mt-4"><ReviewContent value={selected} /></div>{Array.isArray(selected.revision_history) && selected.revision_history.length > 0 && <details className="mt-4 rounded-xl border border-slate-200 p-3"><summary className="cursor-pointer text-xs font-bold text-[#11162A]">Versions avant validation ({selected.revision_history.length})</summary><div className="mt-3 space-y-3">{selected.revision_history.map((revision: any, index: number) => <div key={index} className="rounded-lg bg-slate-50 p-3"><p className="mb-2 text-xs font-bold text-slate-600">Version {index + 1} · {revision.updated_at ? new Date(revision.updated_at).toLocaleString('fr-FR') : 'Date inconnue'}</p><ReviewContent value={{ data: revision.data }} /></div>)}</div></details>}</>}</> : <p className="text-xs text-slate-500">Sélectionnez une décision pour revoir son contenu et sa note.</p>}</section>
     </div>}

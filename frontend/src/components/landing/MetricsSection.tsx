@@ -2,7 +2,7 @@ import React from 'react';
 
 const REPERES = [
   { valeur: '6 phases', titre: 'du parcours métier', detail: 'De la veille marché au suivi de facturation.' },
-  { valeur: '6 agents', titre: 'pour le module M5', detail: 'Formulaires, niveaux, satisfaction, présence, attestations et rapport.' },
+  { valeur: '6 agents', titre: 'pour le suivi des formations', detail: 'Formulaires, niveaux, satisfaction, présence, attestations et rapport.' },
   { valeur: 'RAG', titre: 'recherche documentaire', detail: 'Les réponses peuvent renvoyer aux supports indexés consultés.' },
   { valeur: 'Revue humaine', titre: 'avant diffusion', detail: 'Les documents peuvent être relus et approuvés par un responsable.' },
 ];

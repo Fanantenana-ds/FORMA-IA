@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, Check, ChevronDown, Copy, FileText, Mic, Paperclip, Pause, Pencil, Play, RotateCcw, Send, Volume2, X, Zap } from 'lucide-react';
+import { Bot, Check, ChevronDown, Copy, Ellipsis, FileText, Maximize2, Mic, Minimize2, Paperclip, Pause, Pencil, Play, RotateCcw, Send, Square, Volume2, VolumeX, X, Zap } from 'lucide-react';
 import { apiService } from '../services/api';
 import { canAccessSection, type MenuSection, type OpportuniteCRM, type Session, type UserRole } from '../types';
 import { saveVoiceActionContext } from '../services/voiceActionContext';
@@ -46,7 +46,7 @@ const QUICK_COMMANDS = [
   'Nouvelles opportunités',
 ];
 
-const voiceText = async (text: string, onLine?: (index: number) => void): Promise<boolean> => {
+const voiceText = async (text: string, onLine: (index: number) => void, shouldSpeak: () => boolean): Promise<boolean> => {
   if (!("speechSynthesis" in window)) return false;
   const synthesis = window.speechSynthesis;
   let frenchVoices = synthesis.getVoices().filter(v => v.lang.toLowerCase().startsWith('fr'));
@@ -59,12 +59,13 @@ const voiceText = async (text: string, onLine?: (index: number) => void): Promis
   // silencieusement vers une voix féminine si aucune n'est installée.
   const maleVoice = frenchVoices.find(v => /\b(paul|thomas|henri|antoine|rémy|remy|male|homme)\b/i.test(v.name));
   if (!maleVoice) return false;
-  const lines = text.split('\n').filter(line => onLine || line.trim());
+  if (!shouldSpeak()) return true;
+  const lines = text.split('\n');
   synthesis.cancel();
   if (synthesis.paused) synthesis.resume();
   return new Promise(resolve => {
     const readLine = (index: number) => {
-      if (index >= lines.length) {
+      if (index >= lines.length || !shouldSpeak()) {
         resolve(true);
         return;
       }
@@ -153,6 +154,14 @@ export const VocalAssistant: React.FC<Props> = ({
   dashboardStats
 }) => {
   const [open, setOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [voiceEnabled, setVoiceEnabled] = useState(() => {
+    try { return localStorage.getItem('formaia:voice-enabled') !== 'false'; } catch { return true; }
+  });
+  const voiceEnabledRef = useRef(voiceEnabled);
+  const optionsRef = useRef<HTMLDivElement>(null);
+  const optionsButton = useRef<HTMLButtonElement>(null);
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   const [executing, setExecuting] = useState(false);
@@ -181,19 +190,69 @@ export const VocalAssistant: React.FC<Props> = ({
   }, [history, busy]);
 
   useEffect(() => {
-    if (open) setTimeout(() => inputRef.current?.focus(), 100);
+    if (!open) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 100);
+    return () => window.clearTimeout(timer);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOptions = (event: PointerEvent) => {
+      if (!optionsRef.current?.contains(event.target as Node)) setOptionsOpen(false);
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (optionsOpen) {
+        setOptionsOpen(false);
+        optionsButton.current?.focus();
+      } else if (expanded) {
+        setExpanded(false);
+        optionsButton.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', closeOptions);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOptions);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [open, optionsOpen, expanded]);
+
+  useEffect(() => {
+    if (!open || !expanded) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previousOverflow; };
+  }, [open, expanded]);
+
+  const stopPlayback = () => {
+    speechSequence.current += 1;
+    window.speechSynthesis?.cancel();
+    setPlayback('idle');
+  };
+
+  const toggleVoice = () => {
+    const enabled = !voiceEnabledRef.current;
+    voiceEnabledRef.current = enabled;
+    setVoiceEnabled(enabled);
+    if (!enabled) stopPlayback();
+    try { localStorage.setItem('formaia:voice-enabled', String(enabled)); } catch { /* Préférence en mémoire. */ }
+  };
 
   const speak = (text: string, onLine?: (index: number) => void, onFinish?: () => void) => {
     if (!text) return;
     const sequence = ++speechSequence.current;
     setPlayback('idle');
     setLastSpoken(text);
+    if (!voiceEnabledRef.current) {
+      onFinish?.();
+      return;
+    }
     void voiceText(text, index => {
       if (sequence !== speechSequence.current) return;
       if (index === 0) setPlayback('playing');
       onLine?.(index);
-    }).catch(() => false).then(available => {
+    }, () => voiceEnabledRef.current && sequence === speechSequence.current).catch(() => false).then(available => {
       if (sequence !== speechSequence.current) return;
       setPlayback('idle');
       if (!available) setError("La lecture vocale est indisponible. Le compte rendu écrit reste affiché.");
@@ -215,7 +274,7 @@ export const VocalAssistant: React.FC<Props> = ({
     const fullText = cleanAssistantText(reply.text).replace(/(?<=[.!?]) +(?=[«A-ZÀ-ÖØ-Þ])/g, '\n');
     const lines = fullText.split('\n');
     if (!fullText) return;
-    setHistory(items => [...items, { ...reply, text: 'Préparation de la lecture…', reportId }]);
+    setHistory(items => [...items, { ...reply, text: voiceEnabledRef.current ? 'Préparation de la lecture…' : fullText, reportId }]);
     const show = (text: string) => setHistory(items => items.map(item =>
       item.type === 'ai' && item.reportId === reportId ? { ...item, text } : item,
     ));
@@ -412,6 +471,8 @@ export const VocalAssistant: React.FC<Props> = ({
     recognitionRef.current = null;
     recognition?.abort?.();
     setRecording(false);
+    setOptionsOpen(false);
+    setExpanded(false);
     setOpen(false);
   };
 
@@ -438,7 +499,7 @@ export const VocalAssistant: React.FC<Props> = ({
     <>
       {/* Floating button */}
       <button
-        onClick={() => { setOpen(v => !v); if (!open) setError(''); }}
+        onClick={() => { if (open) closePanel(); else { setOpen(true); setError(''); } }}
         aria-label="Ouvrir l'agent vocal FORMA-IA"
         title="Agent vocal IA — FORMA-IA"
         className="fixed bottom-6 right-6 z-40 h-14 w-14 rounded-full bg-[#0B1F4D] text-white shadow-xl shadow-[#0B1F4D]/30 flex items-center justify-center hover:bg-[#06132F] transition-colors"
@@ -452,8 +513,9 @@ export const VocalAssistant: React.FC<Props> = ({
       {/* Panel */}
       {open && (
         <div
-          className="fixed bottom-24 right-6 z-40 flex flex-col rounded-2xl overflow-hidden shadow-2xl shadow-black/40"
-          style={{ width: 'min(420px, calc(100vw - 2rem))', height: 520 }}
+          className={`fixed flex flex-col overflow-hidden bg-brand-darkNavy ${expanded
+            ? 'inset-0 z-[60]'
+            : 'bottom-24 right-4 z-40 h-[min(520px,calc(100dvh-7rem))] w-[min(420px,calc(100vw-2rem))] rounded-2xl shadow-2xl shadow-black/40 sm:right-6'}`}
         >
           {/* Header */}
           <div className="flex items-center gap-2.5 px-4 py-3 bg-[#0B1F4D] border-b border-white/10 shrink-0">
@@ -463,6 +525,38 @@ export const VocalAssistant: React.FC<Props> = ({
             <div className="flex-1 min-w-0">
               <div className="text-sm font-bold text-white leading-none">Agent Vocal IA</div>
               <div className="text-[10px] text-slate-400 mt-0.5 truncate">FORMA-IA · {currentSection.replace(/_/g, ' ')}</div>
+            </div>
+            <div ref={optionsRef} className="relative shrink-0">
+              <button type="button" ref={optionsButton} onClick={() => setOptionsOpen(value => !value)}
+                aria-label="Options de l’assistant" aria-expanded={optionsOpen}
+                aria-controls={optionsOpen ? 'vocal-assistant-options' : undefined}
+                className="grid size-8 place-items-center rounded-lg text-slate-300 hover:bg-white/10 hover:text-white">
+                <Ellipsis size={17} aria-hidden="true" />
+              </button>
+              {optionsOpen && (
+                <div id="vocal-assistant-options" className="absolute right-0 top-full z-20 mt-2 w-56 rounded-xl border border-white/20 bg-brand-darkNavy p-1.5 text-xs text-white">
+                  <button type="button" onClick={toggleVoice} aria-pressed={voiceEnabled} className="vocal-option">
+                    {voiceEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
+                    <span>Lecture vocale</span><span className="ml-auto text-brand-goldLight">{voiceEnabled ? 'Oui' : 'Non'}</span>
+                  </button>
+                  <button type="button" className="vocal-option" onClick={() => { setExpanded(value => !value); setOptionsOpen(false); }}>
+                    {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+                    {expanded ? 'Quitter le plein écran' : 'Plein écran'}
+                  </button>
+                  <button type="button" className="vocal-option" disabled={!voiceEnabled || !lastSpoken} onClick={() => { speak(lastSpoken); setOptionsOpen(false); }}>
+                    <Play size={16} /> Réécouter la réponse
+                  </button>
+                  <button type="button" className="vocal-option" disabled={playback === 'idle'} onClick={() => { stopPlayback(); setOptionsOpen(false); }}>
+                    <Square size={16} /> Arrêter la lecture
+                  </button>
+                  <button type="button" className="vocal-option" disabled={!history.length} onClick={() => {
+                    void copyMessage(history.map(item => `${item.type === 'user' ? 'Vous' : 'Assistant'} — ${cleanAssistantText(item.text)}`).join('\n\n'), -1);
+                  }}>
+                    {copiedIndex === -1 ? <Check size={16} /> : <Copy size={16} />}
+                    {copiedIndex === -1 ? 'Conversation copiée' : 'Copier la conversation'}
+                  </button>
+                </div>
+              )}
             </div>
             <button
               onClick={closePanel}
@@ -494,11 +588,12 @@ export const VocalAssistant: React.FC<Props> = ({
           >
             {history.length === 0 && (
               <div className="flex flex-col items-center justify-center h-full text-center pb-6">
-                <div className="h-14 w-14 rounded-2xl bg-emerald-500/10 flex items-center justify-center mb-3">
-                  <Bot size={26} className="text-emerald-400 opacity-60" />
+                <div className="vocal-avatar mb-5" data-listening={recording} aria-hidden="true">
+                  <span className="vocal-avatar-ring" />
+                  <span className="vocal-avatar-face"><Bot size={31} strokeWidth={1.6} /></span>
                 </div>
-                <p className="text-slate-400 text-sm font-medium">Que souhaitez-vous faire ?</p>
-                <p className="text-slate-600 text-xs mt-1">Utilisez le micro ou tapez une commande</p>
+                <p className="text-sm font-bold text-white">{recording ? 'Je vous écoute…' : 'Que souhaitez-vous faire ?'}</p>
+                <p className="mt-1 max-w-xs px-3 text-xs text-slate-300">Dictez ou saisissez votre demande pour commencer.</p>
               </div>
             )}
 
@@ -610,9 +705,8 @@ export const VocalAssistant: React.FC<Props> = ({
             </div>
           )}
 
-          {(lastSpoken || dossierToOpen) && (
+          {dossierToOpen && (
             <div className="flex flex-wrap gap-3 bg-[#0B1F4D] px-3 pt-2 text-xs text-white">
-              {lastSpoken && <button type="button" onClick={() => speak(lastSpoken)}>Réécouter</button>}
               {dossierToOpen && <button type="button" onClick={() => {
                 const context = { action: 'ouvrir_dossier_vocal', prefill: dossierToOpen };
                 if (currentSection === 'dossiers_formation') {

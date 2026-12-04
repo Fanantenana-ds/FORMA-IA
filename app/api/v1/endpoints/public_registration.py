@@ -22,7 +22,7 @@ from app.models.public_registration import PublicAssessmentAttempt, PublicRegist
 from app.models.document import Document, StatutValidation, TypeDocument
 from app.models.rh import Candidat, DecisionPreselection, Formateur, RecommandationEvaluation
 from app.models.user import User
-from app.services.llm import LLMError, LLMRateLimitError, get_llm_provider
+from app.services.llm import LLMError, LLMRateLimitError, LLMTimeoutError, get_llm_provider
 
 router = APIRouter(prefix="/public", tags=["Inscriptions publiques"])
 logger = logging.getLogger(__name__)
@@ -54,10 +54,22 @@ async def _generate_llm_with_tpm_retry(provider, **kwargs):
         return await provider.generate(**kwargs)
 
 
+async def _generate_assessment_with_timeout_retry(provider, **kwargs):
+    """Retry a questionnaire generation once after a transient provider timeout."""
+    try:
+        return await _generate_llm_with_tpm_retry(provider, **kwargs)
+    except LLMTimeoutError:
+        import asyncio
+
+        logger.warning("Délai d'attente du fournisseur IA dépassé; reprise unique du questionnaire.")
+        await asyncio.sleep(1)
+        return await _generate_llm_with_tpm_retry(provider, **kwargs)
+
+
 async def _generate_assessment_json(provider, **kwargs):
     """Retry once when Groq rejects only the JSON serialization syntax."""
     try:
-        return await _generate_llm_with_tpm_retry(provider, **kwargs)
+        return await _generate_assessment_with_timeout_retry(provider, **kwargs)
     except LLMError as exc:
         if "json_validate_failed" not in str(exc).lower():
             raise
@@ -69,7 +81,7 @@ async def _generate_assessment_json(provider, **kwargs):
             "Échappe uniquement les guillemets doubles et les caractères de contrôle selon la norme JSON."
         )
         logger.warning("Groq a rejeté la syntaxe JSON du questionnaire; une reprise de format est tentée.")
-        return await _generate_llm_with_tpm_retry(provider, **retry_kwargs)
+        return await _generate_assessment_with_timeout_retry(provider, **retry_kwargs)
 
 
 class CreateLinkRequest(BaseModel):
@@ -154,6 +166,7 @@ def _normaliser_preuve(value: str) -> str:
 
 
 _MIN_QUESTIONS = 10
+_ASSESSMENT_QUESTION_BUFFER = 3
 _ASSESSMENT_CONTEXT_MAX_CHARS = 14_000
 _ASSESSMENT_CONTEXT_MAX_PASSAGES = 14
 
@@ -187,6 +200,9 @@ def _limiter_contexte_evaluation(
     for passage in passages:
         lignes = passage.splitlines()
         entete = lignes[0][:240]
+        entete = re.sub(r"; source_id=s\d+(?=\])", "", entete)
+        if entete.endswith("]"):
+            entete = f"{entete[:-1]}; source_id=s{len(compactes) + 1}]"
         contenu = "\n".join(lignes[1:]).strip()
         restant = max_chars - caracteres_utilises - len(entete) - 2
         if restant < 160:
@@ -365,6 +381,113 @@ def _normaliser_question_llm(question: object) -> dict | None:
     }
 
 
+def _sources_evaluation(contexte: str) -> dict[str, str]:
+    """Index the exact passage text exposed to the model by its source ID."""
+    sources = {}
+    for passage in re.split(r"(?=\[Document :)", contexte):
+        lignes = passage.strip().splitlines()
+        if not lignes:
+            continue
+        match = re.search(r"\bsource_id=(s\d+)\b", lignes[0])
+        if match:
+            sources[match.group(1)] = "\n".join(lignes[1:]).strip()
+    return sources
+
+
+def _citation_exacte_source(question: dict, source: str) -> str:
+    """Select a short verbatim sentence from the model-selected source passage."""
+    answer_id = str(question.get("correct_answer") or "")
+    options = question.get("options") or []
+    answer = next((
+        option.get("label", "") for option in options
+        if isinstance(option, dict) and str(option.get("id")) == answer_id
+    ), "")
+    termes_question = {
+        terme for terme in _normaliser_preuve(
+            f"{question.get('competence', '')} {question.get('enonce', '')} {answer}"
+        ).split()
+        if len(terme) >= 4
+    }
+    phrases = [
+        phrase.strip() for phrase in re.split(r"(?<=[.!?])\s+|\n+", source)
+        if len(_normaliser_preuve(phrase)) >= 5
+    ]
+    if not phrases and source.strip():
+        phrases = [source.strip()]
+    if not phrases:
+        return ""
+
+    def pertinence(phrase: str) -> tuple[int, int]:
+        termes_source = set(_normaliser_preuve(phrase).split())
+        return len(termes_question & termes_source), -len(phrase)
+
+    meilleure = max(phrases, key=pertinence)
+    if len(meilleure) > 280:
+        meilleure = meilleure[:280].rsplit(" ", 1)[0]
+    return meilleure
+
+
+def _lier_question_a_sa_source(
+    question: object, sources: dict[str, str], contexte: str = "",
+) -> dict | None:
+    """Attach exact evidence, recovering when the model returns a bad source ID."""
+    if not isinstance(question, dict):
+        return None
+    source_id = str(question.get("source_id") or "").strip().lower()
+    formatted = _normaliser_question_llm({
+        **question,
+        "preuve_support": question.get("preuve_support") or "preuve à ajouter",
+    })
+    if not formatted:
+        return None
+
+    answer = next((
+        option["label"] for option in formatted["options"]
+        if option["id"] == formatted["correct_answer"]
+    ), "")
+    query_terms = {
+        term for term in _normaliser_preuve(
+            f"{formatted['competence']} {formatted['enonce']} {answer}"
+        ).split()
+        if len(term) >= 4
+    }
+
+    def relevant_quote(source_text: str) -> tuple[str, int]:
+        quote = _citation_exacte_source(formatted, source_text)
+        quote_normalized = _normaliser_preuve(quote)
+        if not quote or not _question_est_justifiee(
+            {**formatted, "preuve_support": quote}, quote_normalized,
+        ):
+            return quote, 0
+        quote_terms = set(quote_normalized.split())
+        return quote, len(query_terms & quote_terms)
+
+    source = sources.get(source_id)
+    proof, score = relevant_quote(source) if source else ("", 0)
+    if score == 0:
+        # Compatibilité avec les réponses qui fournissent encore une citation
+        # verbatim, utile aussi si un ancien contexte n'a pas d'identifiant.
+        supplied_proof = str(question.get("preuve_support") or "").strip()
+        normalized_context = _normaliser_preuve(contexte or " ".join(sources.values()))
+        supplied_normalized = _normaliser_preuve(supplied_proof)
+        if (supplied_proof and supplied_normalized in normalized_context
+                and _question_est_justifiee(
+                    {**formatted, "preuve_support": supplied_proof}, normalized_context,
+                )):
+            return _normaliser_question_llm({**formatted, "preuve_support": supplied_proof})
+        # Le modèle peut renvoyer un ID absent ou sélectionner un passage voisin.
+        # Rattacher au meilleur passage réellement fourni, en gardant la
+        # validation stricte de la preuve et du lien question-réponse.
+        proof, score = max(
+            (relevant_quote(candidate) for candidate in sources.values()),
+            key=lambda candidate: candidate[1],
+            default=("", 0),
+        )
+    if score == 0 or not proof:
+        return None
+    return _normaliser_question_llm({**formatted, "preuve_support": proof})
+
+
 async def _tdr_context_for_session(session: TrainingSession, db_session) -> str:
     """Return TDR text for the session's opportunity as fallback when RAG is unavailable."""
     if not session.opportunite_id:
@@ -428,12 +551,14 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
     # Le TDR de secours peut lui aussi être long : appliquer le même budget
     # de prompt, sans enlever les citations qui serviront à valider les QCM.
     rag_context = _limiter_contexte_evaluation(rag_context)
+    nombre_questions_cibles = _MIN_QUESTIONS + _ASSESSMENT_QUESTION_BUFFER
     context_block = (
         f"\n\nCONTENU PÉDAGOGIQUE INDEXÉ (extraits réels des supports de la formation) :\n{rag_context}\n\n"
         "Base chaque question exclusivement sur ces extraits. Le titre de session et le code client sont administratifs : "
-        "ne les utilise jamais comme source de notions pédagogiques. Pour chaque question, fournis preuve_support : "
-        "une citation courte, copiée mot pour mot d'un extrait qui justifie la question et sa bonne réponse. "
-        f"Produis exactement {_MIN_QUESTIONS} questions distinctes : si les supports présentent peu de notions, reformule ces notions "
+        "ne les utilise jamais comme source de notions pédagogiques. Chaque en-tête de passage comporte un source_id. "
+        "Pour chaque question, sélectionne le source_id du passage qui justifie la question et sa bonne réponse. "
+        "Ne rédige pas toi-même preuve_support : le serveur ajoutera une citation exacte depuis le passage choisi. "
+        f"Produis exactement {nombre_questions_cibles} questions distinctes : si les supports présentent peu de notions, reformule ces notions "
         "sous des angles pédagogiques différents (expliquer, distinguer, appliquer à un cas simple, repérer une limite, "
         "choisir une méthode), sans ajouter de nouveaux concepts, faits ou objectifs. La question et sa réponse attendue "
         "doivent toutes deux pouvoir être justifiées par la citation. La bonne réponse doit reprendre littéralement "
@@ -459,12 +584,12 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
             "le niveau de départ, sans juger la personne."
         )
         user_prompt = (
-            f"Crée exactement {_MIN_QUESTIONS} QCM concis de "
+            f"Crée exactement {nombre_questions_cibles} QCM concis de "
             f"{'validation des acquis après la formation' if stage == 'final' else 'positionnement avant la formation'} "
             f"à partir des seuls extraits ci-dessous.{objectif_etape}\n{context_block} "
             "Retourne uniquement un objet JSON avec une clé questions. Chaque question doit avoir id (q1...), "
             "competence courte, enonce court, options (4 objets id A-D et label court), correct_answer (A-D), "
-            "preuve_support (citation exacte des extraits). Questions concrètes, progressives, une seule bonne "
+            "source_id (identifiant exact d'un en-tête de passage). Questions concrètes, progressives, une seule bonne "
             "réponse. Varie l'angle, jamais le contenu. N'invente rien. Réponse très concise : une phrase par "
             "énoncé, options brèves et preuve courte exacte."
         )
@@ -473,7 +598,7 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
                 llm_provider,
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
-                temperature=0.1, max_tokens=1700, json_mode=True,
+                temperature=0.1, max_tokens=4000, json_mode=True,
                 reasoning_effort="low",
             )
         except LLMError as exc:
@@ -495,7 +620,7 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
                 llm_provider,
                 system_prompt=system_prompt,
                 user_prompt=user_prompt_reduit,
-                temperature=0.1, max_tokens=1700, json_mode=True,
+                temperature=0.1, max_tokens=4000, json_mode=True,
                 reasoning_effort="low",
             )
         if response.get("finish_reason") == "length":
@@ -505,7 +630,11 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
             raise ValueError("Le fournisseur IA a renvoyé une réponse vide pour le questionnaire.")
         data = json.loads(contenu_json)
         questions_brutes = data.get("questions", []) if isinstance(data, dict) else []
-        questions = [_normaliser_question_llm(question) for question in questions_brutes]
+        sources = _sources_evaluation(rag_context)
+        questions = [
+            _lier_question_a_sa_source(question, sources, rag_context)
+            for question in questions_brutes
+        ]
         questions = [question for question in questions if question is not None]
         extrait_normalise = _normaliser_preuve(rag_context)
         structurellement_valides = [
@@ -551,28 +680,31 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
                 rag_context, candidats_reparation or structurellement_valides,
             )
             if nombre_a_reparer and contexte_reparation:
-                stems_existants = [question["enonce"] for question in valid]
+                stems_existants = [question["enonce"] for question in structurellement_valides]
+                nombre_candidates_reparation = nombre_a_reparer + _ASSESSMENT_QUESTION_BUFFER
                 reponse_reparation = await _generate_assessment_json(
                     llm_provider,
                     system_prompt=(
                         "Tu rédiges des questions de formation naturellement adressées aux participants, à partir des seuls extraits fournis. "
-                        "La bonne réponse doit reprendre littéralement un terme distinctif de sa preuve exacte. N'ajoute aucun fait. "
+                        "La bonne réponse doit reprendre un terme distinctif de son passage source. N'ajoute aucun fait. "
+                        "Chaque en-tête de passage contient un source_id ; renvoie cet identifiant sans recopier la citation. "
                         "N'évoque jamais le texte, la citation, l'extrait ou le support dans la question. Retourne uniquement un objet JSON valide."
                     ),
                     user_prompt=(
-                        f"Crée exactement {nombre_a_reparer} question(s) QCM distincte(s) à partir de ces extraits indexés. "
+                        f"Crée exactement {nombre_candidates_reparation} questions QCM candidates afin qu'au moins "
+                        f"{nombre_a_reparer} soient distinctes et valides à partir de ces extraits indexés. "
                         f"{objectif_etape} Chaque question doit nommer clairement la notion visée, avoir une formulation naturelle, "
-                        "une seule bonne réponse clairement justifiée, quatre choix courts id A-D, et une preuve_support copiée "
-                        "mot pour mot d'un extrait. Évite les formulations vagues ou tautologiques. "
+                        "une seule bonne réponse clairement justifiée et quatre choix courts id A-D. Choisis le source_id du "
+                        "passage qui l'appuie ; le serveur ajoutera la preuve exacte. Évite les formulations vagues ou tautologiques. "
                         f"Ne répète pas ces questions : {json.dumps(stems_existants, ensure_ascii=False)}. "
                         f"Extraits autorisés : {contexte_reparation}. "
                         '{"questions":[{"id":"r1","competence":"...","enonce":"...",'
                         '"options":[{"id":"A","label":"..."},{"id":"B","label":"..."},'
                         '{"id":"C","label":"..."},{"id":"D","label":"..."}],'
-                        '"correct_answer":"A","preuve_support":"citation exacte"}]}'
+                        '"correct_answer":"A","source_id":"s1"}]}'
                     ),
                     temperature=0.1,
-                    max_tokens=min(600, max(350, nombre_a_reparer * 300)),
+                    max_tokens=min(4000, max(1200, nombre_candidates_reparation * 250)),
                     json_mode=True,
                     reasoning_effort="low",
                 )
@@ -580,8 +712,9 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
                 if reponse_reparation.get("finish_reason") != "length" and contenu_reparation:
                     donnees_reparees = json.loads(contenu_reparation)
                     questions_reparees = donnees_reparees.get("questions", []) if isinstance(donnees_reparees, dict) else []
+                    sources_reparation = _sources_evaluation(rag_context)
                     for brute in questions_reparees:
-                        question = _normaliser_question_llm(brute)
+                        question = _lier_question_a_sa_source(brute, sources_reparation, rag_context)
                         if not question or question["correct_answer"] not in {"A", "B", "C", "D"}:
                             continue
                         preuve = _normaliser_preuve(question["preuve_support"])
@@ -609,6 +742,18 @@ async def _generate_assessment(session: TrainingSession, stage: str = "initial",
         )
     except HTTPException:
         raise
+    except LLMTimeoutError as exc:
+        logger.warning(
+            "Délai d'attente Groq après une reprise (session=%s, étape=%s, extraits=%s).",
+            session.id, stage, rag_context.count("[Document :"),
+        )
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Le service IA n'a pas répondu à temps après une nouvelle tentative. "
+                "Aucun lien d'évaluation n'a été créé ; vérifiez la connexion puis relancez."
+            ),
+        ) from exc
     except LLMRateLimitError as exc:
         message_quota = str(exc).lower()
         quota_journalier = any(
@@ -900,6 +1045,46 @@ def _public_formation_details(db: Session, session: TrainingSession, *, for_trai
     if for_trainer:
         details["formateur_profil"] = public_text(content.get("formateur_profil"))
     return details
+
+
+@router.get("/notifications", summary="Derniers dépôts et réponses reçus par la Direction")
+def list_public_submission_notifications(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_role("DIRECTION")),
+) -> dict:
+    owner_id = user.owner_id or user.id
+    # Même périmètre pour les deux flux, sans exposer le CV, les réponses ou les jetons publics.
+    candidates = db.query(Candidat.id, Candidat.prenom, Candidat.nom, Candidat.date_creation).filter(
+        Candidat.owner_id == owner_id,
+        Candidat.cv_path.is_not(None),
+        Candidat.cv_path != "",
+    ).order_by(Candidat.date_creation.desc(), Candidat.id.desc()).limit(100).all()
+    attempts = db.query(
+        PublicAssessmentAttempt.id, PublicAssessmentAttempt.submitted_at,
+        PublicRegistrationLink.kind, TrainingSession.id.label("session_id"), TrainingSession.titre,
+    ).join(
+        PublicRegistrationLink, PublicRegistrationLink.id == PublicAssessmentAttempt.link_id,
+    ).join(
+        TrainingSession, TrainingSession.id == PublicRegistrationLink.session_id,
+    ).filter(
+        PublicAssessmentAttempt.owner_id == owner_id,
+        PublicRegistrationLink.owner_id == owner_id,
+        TrainingSession.owner_id == owner_id,
+        PublicAssessmentAttempt.submitted_at.is_not(None),
+        PublicRegistrationLink.kind.in_(("participant", "post_formation")),
+    ).order_by(PublicAssessmentAttempt.submitted_at.desc(), PublicAssessmentAttempt.id.desc()).limit(100).all()
+
+    items = [
+        {"id": f"cv:{row.id}", "kind": "cv", "target_id": row.id, "created_at": row.date_creation,
+         "label": " ".join(part for part in (row.prenom, row.nom) if part)}
+        for row in candidates
+    ] + [
+        {"id": f"test:{row.id}", "kind": "post_formation" if row.kind == "post_formation" else "positionnement",
+         "target_id": row.session_id, "created_at": row.submitted_at, "label": row.titre}
+        for row in attempts
+    ]
+    items.sort(key=lambda item: (item["created_at"], item["id"]), reverse=True)
+    return {"items": items[:100]}
 
 
 @router.get("/links/{token}")

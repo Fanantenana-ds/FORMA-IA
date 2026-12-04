@@ -25,15 +25,15 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
   if (!open) return null;
 
   const iconBg = {
-    danger: 'bg-red-50 text-red-600',
-    warning: 'bg-amber-50 text-amber-600',
+    danger: 'bg-brand-error/10 text-brand-error',
+    warning: 'bg-brand-gold/15 text-brand-goldDark',
     info: 'bg-brand-navy/8 text-brand-navy',
   }[variant];
 
   const confirmBtn = {
-    danger: 'bg-red-600 hover:bg-red-700 focus-visible:ring-red-500',
-    warning: 'bg-amber-500 hover:bg-amber-600 focus-visible:ring-amber-400',
-    info: 'bg-brand-navy hover:bg-brand-darkNavy focus-visible:ring-brand-navy',
+    danger: 'bg-brand-error text-white hover:brightness-90 focus-visible:ring-brand-error',
+    warning: 'bg-brand-gold text-brand-darkNavy hover:brightness-95 focus-visible:ring-brand-gold',
+    info: 'bg-brand-navy text-white hover:bg-brand-darkNavy focus-visible:ring-brand-navy',
   }[variant];
 
   const Icon = variant === 'danger' ? Trash2 : AlertTriangle;
@@ -70,10 +70,10 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               <Icon size={20} />
             </div>
             <div className="min-w-0 pt-0.5">
-              <h2 id="confirm-dialog-title" className="text-base font-extrabold text-slate-900 leading-tight">
+              <h2 id="confirm-dialog-title" className="text-base font-extrabold text-brand-heading leading-tight">
                 {title}
               </h2>
-              <p className="mt-1.5 text-sm leading-relaxed text-slate-500">{message}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-brand-neutralGray">{message}</p>
             </div>
           </div>
 
@@ -92,7 +92,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
             <button
               type="button"
               onClick={onConfirm}
-              className={`rounded-xl px-4 py-2 text-sm font-bold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${confirmBtn}`}
+              className={`rounded-xl px-4 py-2 text-sm font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 ${confirmBtn}`}
             >
               {confirmLabel}
             </button>

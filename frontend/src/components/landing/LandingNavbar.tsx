@@ -2,7 +2,6 @@ import React, { useEffect, useState } from 'react';
 
 interface LandingNavbarProps {
   onLogin: () => void;
-  onOpenDemo: () => void;
 }
 
 const NAV_LINKS = [
@@ -13,7 +12,7 @@ const NAV_LINKS = [
   { href: '#contact', label: 'Contact' },
 ];
 
-export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onLogin, onOpenDemo }) => {
+export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onLogin }) => {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -78,13 +77,6 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onLogin, onOpenDem
             >
               Se connecter
             </button>
-            <button
-              type="button"
-              onClick={onOpenDemo}
-              className="px-5 py-2.5 rounded-lg text-sm font-bold bg-linear-to-r from-brand-gold to-brand-goldDark text-brand-darkNavy hover:brightness-110 shadow-lg shadow-brand-gold/25 hover:shadow-brand-gold/40 transform hover:-translate-y-0.5 transition duration-200"
-            >
-              Demander une démo
-            </button>
           </div>
 
           {/* Mobile trigger */}
@@ -124,13 +116,6 @@ export const LandingNavbar: React.FC<LandingNavbarProps> = ({ onLogin, onOpenDem
                 className="w-full text-center py-2.5 rounded-lg text-sm font-semibold border border-brand-gold/50 text-brand-gold"
               >
                 Se connecter
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMenuOpen(false); onOpenDemo(); }}
-                className="w-full text-center py-2.5 rounded-lg text-sm font-bold bg-brand-gold text-brand-darkNavy shadow-md"
-              >
-                Demander une démo
               </button>
             </div>
           </div>

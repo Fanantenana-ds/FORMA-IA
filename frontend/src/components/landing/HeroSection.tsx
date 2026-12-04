@@ -1,3 +1,4 @@
+import { Target, FileText, Wallet, Search, PenLine } from 'lucide-react';
 import React from 'react';
 import { ParticlesCanvas } from './ParticlesCanvas';
 import { LANDING_IMAGES } from './landingImages';
@@ -23,14 +24,15 @@ export const HeroSection: React.FC = () => (
     <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
         {/* Left column */}
-        <div className="landing-hero-copy lg:col-span-7 text-left space-y-6">
+        <div className="landing-hero-copy lg:col-span-7 text-left space-y-8 md:space-y-9">
           <div className="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-brand-gold/10 border border-brand-gold/30 backdrop-blur-md shadow-inner">
             <span className="w-2.5 h-2.5 rounded-full bg-brand-gold animate-ping" />
             <span className="text-xs uppercase tracking-widest font-bold text-brand-gold">Assistance IA au service du parcours de formation</span>
           </div>
 
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-white leading-tight tracking-tight">
-            L'<span className="text-gold-gradient">intelligence artificielle</span> au service de votre formation
+          <h1 className="text-[clamp(1.5rem,7vw,2.375rem)] lg:text-[clamp(2.25rem,3.5vw,3rem)] font-black text-white leading-tight tracking-tight">
+            <span className="block">L'<span className="text-gold-gradient">intelligence artificielle</span></span>
+            <span className="block">au service de votre formation</span>
           </h1>
 
           <p className="text-base sm:text-lg text-slate-300 max-w-2xl font-normal leading-relaxed">
@@ -46,10 +48,10 @@ export const HeroSection: React.FC = () => (
             ))}
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-4">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-5">
             <a
               href="#modules"
-              className="inline-flex justify-center items-center px-7 py-3.5 rounded-xl font-bold text-brand-darkNavy bg-linear-to-r from-brand-gold via-amber-400 to-brand-goldDark shadow-xl shadow-brand-gold/25 hover:shadow-brand-gold/40 transform hover:-translate-y-0.5 transition duration-200 text-base"
+              className="inline-flex justify-center items-center px-7 py-3.5 rounded-full font-bold text-brand-darkNavy bg-linear-to-r from-brand-gold via-amber-400 to-brand-goldDark shadow-xl shadow-brand-gold/25 hover:shadow-brand-gold/40 transform hover:-translate-y-0.5 transition duration-200 text-base"
             >
               Découvrir la plateforme
               <svg className="w-5 h-5 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -58,7 +60,7 @@ export const HeroSection: React.FC = () => (
             </a>
             <a
               href="#how-it-works"
-              className="inline-flex justify-center items-center px-7 py-3.5 rounded-xl font-semibold text-white border border-white/20 bg-white/5 backdrop-blur hover:bg-white/10 hover:border-brand-gold/50 transition duration-200 text-base group"
+              className="inline-flex justify-center items-center px-7 py-3.5 rounded-full font-semibold text-white border border-white/20 bg-white/5 backdrop-blur hover:bg-white/10 hover:border-brand-gold/50 transition duration-200 text-base group"
             >
               <svg className="w-5 h-5 mr-2 text-brand-gold group-hover:scale-110 transition-transform" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M8 5v14l11-7z" />
@@ -109,7 +111,7 @@ export const HeroSection: React.FC = () => (
           {/* Floating cards */}
           <div className="absolute -top-4 -right-2 sm:-right-4 p-3 bg-brand-darkNavy/95 backdrop-blur-md rounded-xl border border-brand-gold/40 shadow-xl animate-float-slow max-w-[220px] z-20">
             <div className="flex items-center space-x-2.5">
-              <span className="text-lg">🎯</span>
+              <Target size={18} className="shrink-0 text-brand-gold" aria-hidden="true" />
               <div>
                 <p className="text-[10px] font-bold text-brand-gold uppercase tracking-wider">Opportunité détectée</p>
                 <p className="text-xs font-semibold text-white">À examiner par l’équipe</p>
@@ -119,7 +121,7 @@ export const HeroSection: React.FC = () => (
 
           <div className="absolute top-8 -left-4 sm:-left-6 p-3 bg-brand-darkNavy/95 backdrop-blur-md rounded-xl border border-brand-gold/30 shadow-xl animate-float-med max-w-[200px] z-20" style={{ animationDelay: '1s' }}>
             <div className="flex items-center space-x-2.5">
-              <span className="text-lg">📄</span>
+              <FileText size={18} className="shrink-0 text-brand-gold" aria-hidden="true" />
               <div>
                 <p className="text-[10px] font-bold text-sky-400 uppercase tracking-wider">TDR Généré</p>
                 <p className="text-xs font-semibold text-white">À vérifier avant diffusion</p>
@@ -129,7 +131,7 @@ export const HeroSection: React.FC = () => (
 
           <div className="absolute bottom-16 -right-3 sm:-right-5 p-3 bg-brand-darkNavy/95 backdrop-blur-md rounded-xl border border-brand-gold/40 shadow-xl animate-float-slow max-w-[230px] z-20" style={{ animationDelay: '2s' }}>
             <div className="flex items-center space-x-2.5">
-              <span className="text-lg">💰</span>
+              <Wallet size={18} className="shrink-0 text-brand-gold" aria-hidden="true" />
               <div>
                 <p className="text-[10px] font-bold text-brand-gold uppercase tracking-wider">Budget Calculé</p>
                 <p className="text-xs font-bold text-white">Montant du dossier</p>
@@ -139,7 +141,7 @@ export const HeroSection: React.FC = () => (
 
           <div className="absolute bottom-6 -left-4 sm:-left-6 p-3 bg-brand-darkNavy/95 backdrop-blur-md rounded-xl border border-brand-gold/30 shadow-xl animate-float-med max-w-[210px] z-20" style={{ animationDelay: '1.5s' }}>
             <div className="flex items-center space-x-2.5">
-              <span className="text-lg">🔍</span>
+              <Search size={18} className="shrink-0 text-brand-gold" aria-hidden="true" />
               <div>
                 <p className="text-[10px] font-bold text-emerald-400 uppercase tracking-wider">Recherche RAG</p>
                 <p className="text-xs font-semibold text-white">Références disponibles</p>
@@ -148,7 +150,7 @@ export const HeroSection: React.FC = () => (
           </div>
 
           <div className="absolute top-1/2 -right-6 sm:-right-8 -translate-y-1/2 p-2.5 bg-brand-darkNavy/95 backdrop-blur-md rounded-xl border border-brand-gold/40 shadow-xl animate-float-slow hidden sm:flex items-center space-x-2 z-20" style={{ animationDelay: '2.8s' }}>
-            <span className="text-base">✍️</span>
+            <PenLine size={18} className="shrink-0 text-brand-gold" aria-hidden="true" />
             <span className="text-xs font-medium text-white">
               <strong className="text-brand-gold">Attestations</strong> à valider
             </span>

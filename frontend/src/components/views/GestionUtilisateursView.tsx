@@ -46,7 +46,7 @@ export const GestionUtilisateursView: React.FC = () => {
   const roleName = (value: ManagedUser['role']) => ({ DIRECTION: 'Directeur', ASSISTANT: 'Assistant / Secrétaire', COMPTABLE: 'Comptable', FORMATEUR: 'Formateur' })[value];
 
   return <div className="space-y-6 animate-in fade-in duration-300">
-    <PageHeader
+    <PageHeader image="documents"
       icon={<Users size={22} />}
       badge="Administration"
       title="Gestion des utilisateurs"

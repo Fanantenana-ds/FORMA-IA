@@ -1,3 +1,4 @@
+import { PageBannerBackground } from '../PageHeader';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BadgeCheck, Camera, Check, ImagePlus, Mail, Trash2, UserRound } from 'lucide-react';
 import { AuthUser, ROLE_LABELS } from '../../types';
@@ -83,10 +84,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ authUser, avatarUrl, o
         <ArrowLeft size={16} />
         Retour
       </button>
-      <header className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+      <header className="page-banner p-5 sm:p-7">
+        <PageBannerBackground image="documents" />
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <div className="relative mx-auto sm:mx-0">
-            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-emerald-50 text-2xl font-extrabold text-[#0B1F4D] shadow-md ring-1 ring-slate-200 sm:h-28 sm:w-28">
+            <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border-4 border-white bg-emerald-50 text-2xl font-extrabold text-[#0B1F4D] ring-1 ring-slate-200 sm:h-28 sm:w-28">
               {avatarUrl ? <img src={avatarUrl} alt={`Photo de profil de ${authUser.nom}`} className="h-full w-full object-cover" /> : initials(authUser.nom) || <UserRound size={32} />}
             </div>
             <button
@@ -94,7 +96,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ authUser, avatarUrl, o
               onClick={() => fileInput.current?.click()}
               disabled={avatarSaving}
               aria-label="Choisir une photo de profil"
-              className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#06132F] text-white shadow-sm transition hover:bg-[#06132F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06132F] focus-visible:ring-offset-2 disabled:opacity-60"
+              className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full border-2 border-white bg-[#06132F] text-white transition hover:bg-[#06132F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06132F] focus-visible:ring-offset-2 disabled:opacity-60"
             >
               {avatarSaving ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" /> : <Camera size={16} />}
             </button>
@@ -105,11 +107,11 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ authUser, avatarUrl, o
               <BadgeCheck size={14} />
               {ROLE_LABELS[authUser.role]}
             </div>
-            <h1 className="mt-2 break-words text-2xl font-extrabold tracking-tight text-[#11162A] sm:text-3xl">Mon profil</h1>
-            <p className="mt-1 text-sm text-slate-600">Gérez votre identité et votre photo dans FORMA-IA.</p>
+            <h1 className="mt-2 break-words text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Mon profil</h1>
+            <p className="mt-1 text-sm text-white/85">Gérez votre identité et votre photo dans FORMA-IA.</p>
           </div>
           {avatarUrl && (
-            <button type="button" onClick={() => void handleRemovePhoto()} disabled={avatarSaving} className="inline-flex items-center justify-center gap-2 self-center rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50 sm:self-start">
+            <button type="button" onClick={() => void handleRemovePhoto()} disabled={avatarSaving} className="inline-flex items-center justify-center gap-2 self-center rounded-xl border border-white/30 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:border-red-200 hover:bg-red-50 hover:text-red-700 disabled:opacity-50 sm:self-start">
               <Trash2 size={14} /> Supprimer la photo
             </button>
           )}
@@ -150,7 +152,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ authUser, avatarUrl, o
 
           <div className="flex flex-col-reverse gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[11px] text-slate-500">Les changements sont enregistrés sur votre compte Backend.</p>
-            <button type="submit" disabled={saving || (nom.trim() === authUser.nom && email.trim() === authUser.email)} aria-busy={saving} className="rounded-xl bg-[#06132F] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#06132F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06132F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
+            <button type="submit" disabled={saving || (nom.trim() === authUser.nom && email.trim() === authUser.email)} aria-busy={saving} className="rounded-xl bg-[#06132F] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#06132F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#06132F] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
               {saving ? 'Enregistrement…' : 'Enregistrer mon profil'}
             </button>
           </div>

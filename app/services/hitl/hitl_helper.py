@@ -247,6 +247,8 @@ def replace_pending_review_data(
     data: dict[str, Any],
     agent_ids: tuple[str, ...],
     expected_updated_at: str,
+    *,
+    manual: bool = True,
 ) -> dict[str, Any]:
     """Enregistre une édition humaine avant validation, sans changer le statut HITL."""
     store_path = _active_storage_path()
@@ -273,7 +275,8 @@ def replace_pending_review_data(
     if previous_updated_at and now <= previous_updated_at:
         now = previous_updated_at + timedelta(microseconds=1)
     review["updated_at"] = now.isoformat()
-    review["manual_edits_count"] = int(review.get("manual_edits_count") or 0) + 1
+    if manual:
+        review["manual_edits_count"] = int(review.get("manual_edits_count") or 0) + 1
     _save_store(store, store_path)
     if _load_store(store_path).get("reviews", {}).get(review_id, {}).get("updated_at") != review["updated_at"]:
         raise OSError("La modification du document n'a pas pu être enregistrée.")

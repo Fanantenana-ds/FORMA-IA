@@ -1,3 +1,4 @@
+import { StatCard, StatCards } from '../StatCards';
 import React, { useState, useMemo } from 'react';
 import { ReceiptText, Plus, Download, Search, ChevronDown, CreditCard, History, X, Check, Loader2, Sparkles, AlertTriangle, ArrowUpDown, Eye } from 'lucide-react';
 import { PageHeader } from '../PageHeader';
@@ -199,9 +200,9 @@ export const FacturationDevisView: React.FC<FacturationDevisViewProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       <ConfirmDialog {...dialogProps} />
-      <PageHeader
+      <PageHeader image="finances"
         icon={<ReceiptText size={22} />}
-        badge="M7 — Facturation IA"
+        badge="Facturation"
         title="Facturation & Devis"
         subtitle="Calculez les montants par IA, générez les relances automatiquement et suivez les règlements."
         actions={
@@ -217,55 +218,23 @@ export const FacturationDevisView: React.FC<FacturationDevisViewProps> = ({
       {error && <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">{error}</div>}
       {notice && <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">{notice}</div>}
 
-      {/* KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Encaissé */}
-        <div className="relative overflow-hidden rounded-2xl border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-5 shadow-sm">
-          <div className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100">
-            <Check size={16} className="text-emerald-700"/>
-          </div>
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700">Encaissé TTC</div>
-          <div className="mt-2 text-3xl font-black tabular-nums text-emerald-800">{totalPaye.toLocaleString('fr-FR')} <span className="text-lg font-bold">Ar</span></div>
-          <div className="mt-2 flex items-center gap-1.5 text-[11px] text-emerald-600">
-            <span className="font-bold">{factures.filter(f => f.statut === 'Payé').length}</span> facture{factures.filter(f => f.statut === 'Payé').length > 1 ? 's' : ''} soldée{factures.filter(f => f.statut === 'Payé').length > 1 ? 's' : ''}
-          </div>
-          {(totalPaye + totalDu) > 0 && (
-            <div className="mt-3">
-              <div className="mb-1 flex justify-between text-[10px] text-emerald-600">
-                <span>Taux de recouvrement</span>
-                <strong>{Math.round(totalPaye / (totalPaye + totalDu) * 100)} %</strong>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded-full bg-emerald-100">
-                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{width: `${Math.round(totalPaye / (totalPaye + totalDu) * 100)}%`}}/>
-              </div>
-            </div>
-          )}
-        </div>
-        {/* Restant dû */}
-        <div className="relative overflow-hidden rounded-2xl border border-amber-100 bg-gradient-to-br from-amber-50 to-white p-5 shadow-sm">
-          <div className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100">
-            <CreditCard size={16} className="text-amber-700"/>
-          </div>
-          <div className="text-[10px] font-extrabold uppercase tracking-widest text-amber-700">Reste à encaisser</div>
-          <div className="mt-2 text-3xl font-black tabular-nums text-amber-800">{totalDu.toLocaleString('fr-FR')} <span className="text-lg font-bold">Ar</span></div>
-          <div className="mt-2 text-[11px] text-amber-600">
-            <span className="font-bold">{factures.filter(f => f.statut !== 'Payé' && f.statut !== 'Annulée').length}</span> facture{factures.filter(f => f.statut !== 'Payé' && f.statut !== 'Annulée').length > 1 ? 's' : ''} en cours
-          </div>
-          <div className="mt-3 text-[10px] text-amber-500">Paiements partiels · virement · mobile money</div>
-        </div>
-        {/* En retard */}
-        <div className={`relative overflow-hidden rounded-2xl border p-5 shadow-sm ${retardCount > 0 ? 'border-orange-200 bg-gradient-to-br from-orange-50 to-white' : 'border-slate-100 bg-gradient-to-br from-slate-50 to-white'}`}>
-          <div className={`absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-xl ${retardCount > 0 ? 'bg-orange-100' : 'bg-slate-100'}`}>
-            <AlertTriangle size={16} className={retardCount > 0 ? 'text-orange-700' : 'text-slate-400'}/>
-          </div>
-          <div className={`text-[10px] font-extrabold uppercase tracking-widest ${retardCount > 0 ? 'text-orange-700' : 'text-slate-400'}`}>Factures en retard</div>
-          <div className={`mt-2 text-3xl font-black tabular-nums ${retardCount > 0 ? 'text-orange-800' : 'text-slate-300'}`}>{retardCount}</div>
-          <div className={`mt-2 text-[11px] font-semibold ${retardCount > 0 ? 'text-orange-700' : 'text-slate-400'}`}>
-            {retardCount > 0 ? `${retardMontant.toLocaleString('fr-FR')} Ar à recouvrer — relance IA disponible` : 'Aucun impayé en retard'}
-          </div>
-          {retardCount > 0 && <div className="mt-3 inline-flex items-center gap-1 rounded-full bg-orange-100 px-2.5 py-1 text-[10px] font-bold text-orange-700"><AlertTriangle size={10}/>Action requise</div>}
-        </div>
-      </div>
+      <StatCards label="Indicateurs de facturation" columns={3}>
+        <StatCard label="Encaissé TTC" value={`${totalPaye.toLocaleString('fr-FR')} Ar`}
+          icon={<Check size={17} />}
+          detail={`${factures.filter(f => f.statut === 'Payé').length} facture(s) soldée(s)`}
+          progress={totalPaye + totalDu > 0 ? {
+            value: totalPaye / (totalPaye + totalDu) * 100,
+            label: `Taux de recouvrement · ${Math.round(totalPaye / (totalPaye + totalDu) * 100)} %`,
+          } : undefined}
+          action={{ label: 'Voir les factures payées', run: () => setStatusFilter('Payé') }} />
+        <StatCard label="Reste à encaisser" value={`${totalDu.toLocaleString('fr-FR')} Ar`}
+          icon={<CreditCard size={17} />}
+          detail={`${factures.filter(f => f.statut !== 'Payé' && f.statut !== 'Annulée').length} facture(s) en cours`} />
+        <StatCard label="Factures en retard" value={retardCount}
+          icon={<AlertTriangle size={17} className={retardCount ? 'text-brand-error' : undefined} />}
+          detail={retardCount ? `${retardMontant.toLocaleString('fr-FR')} Ar à recouvrer` : 'Aucun impayé en retard'}
+          action={retardCount ? { label: 'Voir les factures en retard', run: () => setStatusFilter('En retard') } : undefined} />
+      </StatCards>
 
       {/* Filtres par statut */}
       <div className="flex flex-wrap gap-2 items-center">
@@ -552,7 +521,7 @@ export const FacturationDevisView: React.FC<FacturationDevisViewProps> = ({
           <div className="my-auto w-full max-w-2xl space-y-4 rounded-2xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold uppercase text-indigo-700"><Sparkles size={12}/>Validation humaine M7</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold uppercase text-indigo-700"><Sparkles size={12}/>Validation humaine</span>
                 <h2 id="reminder-title" className="mt-2 text-xl font-extrabold text-[#11162A]">Aperçu de la relance</h2>
                 <p className="mt-1 text-xs text-slate-500">{reminderPreview.invoice.numero} · {reminderPreview.invoice.client}</p>
               </div>

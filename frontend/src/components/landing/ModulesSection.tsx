@@ -64,7 +64,7 @@ const MODULES: ModuleItem[] = [
     description:
       'Suivez les présences et les évaluations, puis préparez les attestations des participants éligibles selon le seuil du projet.',
     bullets: [
-      '6 agents spécialisés pour le suivi M5',
+      '6 agents spécialisés pour le suivi des formations',
       'Analyses des évaluations et des présences',
       'Attestations PDF soumises à validation',
     ],

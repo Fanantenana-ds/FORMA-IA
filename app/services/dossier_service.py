@@ -5,12 +5,13 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.models.document import Document, StatutValidation, TypeDocument
-from app.models.facture import Facture, Paiement
+from app.models.facture import Facture, Paiement, StatutFacture
 from app.models.formation import Inscription, Seance
 from app.models.formation import Session as FormationSession
 from app.models.offre import Offre
 from app.models.opportunite import Opportunite
 from app.models.projet import BudgetFormation, EdtSession, Projet
+from app.services.hitl import hitl_helper
 from app.services.rag import registry_service as registre
 
 # Étape → module de navigation du frontend où l'utilisateur agit.
@@ -134,16 +135,15 @@ class DossierService:
             Document.session_id == session.id, Document.type == TypeDocument.ATTESTATION,
             Document.statut_validation == StatutValidation.VALIDE,
         ).scalar() or 0
+        if not attestations:
+            attestations = self._attestations_hitl(str(session.id))
         supports = [e for e in registre.entrees_pour_session(str(session.id)) if e.collection == "support"]
-        indexes = sum(1 for e in supports if e.statut in ("indexe", "deja_indexe"))
+        indexes = sum(1 for e in supports if e.statut in ("indexe", "deja_indexe") and (e.nb_chunks or 0) > 0)
         factures = db.query(Facture).filter(Facture.session_id == session.id).all()
 
-        if supports and indexes == len(supports):
-            etat_supports, detail_supports = "done", f"{indexes}/{len(supports)} support(s) indexé(s)."
-        else:
-            etat_supports = "pending"
-            detail_supports = (f"{indexes}/{len(supports)} support(s) indexé(s)." if supports
-                               else "Aucun support rattaché à la session.")
+        etat_supports = "done" if indexes else "pending"
+        detail_supports = (f"{indexes}/{len(supports)} support(s) indexé(s)." if supports
+                           else "Aucun support rattaché à la session.")
 
         return [
             _etape("formateur", "Formateur", "done" if session.formateur_id else "pending",
@@ -160,12 +160,44 @@ class DossierService:
             self._facturation(factures),
         ]
 
+    @staticmethod
+    def _attestations_hitl(session_id: str) -> int:
+        agent = "agent_5_attestations"
+        for summary in hitl_helper.list_reviews(status="approved", agent_id=agent):
+            meta_session = (summary.get("meta") or {}).get("session_id")
+            if meta_session and str(meta_session) != session_id:
+                continue
+            review = hitl_helper.get_review(summary["review_id"])
+            if not review or review.get("status") != "approved" or review.get("agent_id") != agent:
+                continue
+            data = review.get("data") or {}
+            if str(data.get("session_id") or meta_session or "") != session_id:
+                continue
+            count = sum(1 for item in (data.get("attestations") or []) if item.get("pdf_generated"))
+            if count:
+                return count
+        return 0
+
     def _facturation(self, factures: list) -> dict:
-        if not factures:
-            return _etape("facturation", "Facturation", "pending", "Aucune facture liée à la session.")
-        total = sum(f.montant_ttc for f in factures)
-        ids = [f.id for f in factures]
-        paye = self.db.query(func.coalesce(func.sum(Paiement.montant), 0.0)).filter(Paiement.facture_id.in_(ids)).scalar() or 0.0
-        soldee = paye >= total - 0.01
-        detail = f"{len(factures)} facture(s) · {total:,.0f} Ar TTC · encaissé {paye:,.0f} Ar".replace(",", " ")
-        return _etape("facturation", "Facturation", "done" if soldee else "pending", detail)
+        actives = [facture for facture in factures if facture.statut != StatutFacture.ANNULEE]
+        if not actives:
+            return _etape("facturation", "Facturation", "pending", "Aucune facture active liée à la session.")
+        paiements = dict(
+            self.db.query(Paiement.facture_id, func.sum(Paiement.montant))
+            .filter(Paiement.facture_id.in_([facture.id for facture in actives]))
+            .group_by(Paiement.facture_id).all()
+        )
+        soldes = [
+            round(max(0.0, facture.montant_ttc - paiements.get(facture.id, 0.0)), 2)
+            for facture in actives
+        ]
+        restant = sum(soldes)
+        if restant:
+            ouvertes = sum(solde > 0 for solde in soldes)
+            detail = f"{restant:,.2f}".rstrip("0").rstrip(".").replace(",", " ").replace(".", ",")
+            return _etape("facturation", "Facturation", "pending",
+                          f"{detail} Ar à encaisser · {ouvertes} facture(s) à régler.")
+        total = sum(facture.montant_ttc for facture in actives)
+        paye = sum(paiements.values())
+        detail = f"{len(actives)} facture(s) · {total:,.0f} Ar TTC · encaissé {paye:,.0f} Ar".replace(",", " ")
+        return _etape("facturation", "Facturation", "done", detail)

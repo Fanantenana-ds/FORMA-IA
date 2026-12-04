@@ -172,7 +172,7 @@ export const SuiviPresencesView: React.FC<SuiviPresencesViewProps> = ({
       {/* ========================================== */}
       {!selectedSessionId && (
         <>
-          <PageHeader
+          <PageHeader image="formation"
             icon={<UserCheck size={22} />}
             badge="Émargement numérique"
             title="Suivi des Présences"

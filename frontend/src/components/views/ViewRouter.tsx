@@ -1,5 +1,6 @@
 import React from 'react';
 import { DashboardView } from './DashboardView';
+import type { DossierPipelineStatus } from '../../hooks/useDossierPipeline';
 import { VeilleMarcheView } from './VeilleMarcheView';
 import { OpportunitesCrmView } from './OpportunitesCrmView';
 import { FormateursStaffView } from './FormateursStaffView';
@@ -12,14 +13,13 @@ import { GestionUtilisateursView } from './GestionUtilisateursView';
 import { DossiersFormationView } from './DossiersFormationView';
 import { ProfileView } from './ProfileView';
 import { ParametresView } from './ParametresView';
+import type { SubmissionNotification } from '../../services/api';
 import {
   MenuSection,
   UserRole,
   AuthUser,
   KPIStats,
   DomainOpportunity,
-  FacturationStatut,
-  ActiviteRecente,
   VeilleMarche,
   OpportuniteCRM,
   Formateur,
@@ -29,21 +29,24 @@ import {
 } from '../../types';
 
 interface ViewRouterProps {
+  notificationTarget: SubmissionNotification | null;
   currentSection: MenuSection;
   currentRole: UserRole;
   kpis: KPIStats;
   domainOpportunities: DomainOpportunity[];
-  facturationStatuts: FacturationStatut[];
-  activites: ActiviteRecente[];
   veilles: VeilleMarche[];
   opportunites: OpportuniteCRM[];
   formateurs: Formateur[];
   sessions: Session[];
   presences: PresenceRecord[];
   factures: DevisFacture[];
-  onRefreshData: () => void;
+  onRefreshData: () => Promise<void>;
   dashboardLoading?: boolean;
   dashboardNotice?: string | null;
+  pipeline: DossierPipelineStatus | null;
+  trackedDossierId: string;
+  onTrackDossier?: (opportunityId: string) => void;
+  onShowPipeline?: () => void;
   onNavigateTo: (section: MenuSection) => void;
   onOpenNewOpportunity: () => void;
   onOpenNewSession: () => void;
@@ -56,16 +59,14 @@ interface ViewRouterProps {
   onDeleteAvatar: () => Promise<void>;
   onUpdateUser: (updates: Pick<AuthUser, 'nom' | 'email'>) => Promise<void>;
   onBackFromProfile: () => void;
-  pendingReviewCount?: number;
 }
 
 export const ViewRouter: React.FC<ViewRouterProps> = ({
+  notificationTarget,
   currentSection,
   currentRole,
   kpis,
   domainOpportunities,
-  facturationStatuts,
-  activites,
   veilles,
   opportunites,
   formateurs,
@@ -75,6 +76,10 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   onRefreshData,
   dashboardLoading,
   dashboardNotice,
+  pipeline,
+  trackedDossierId,
+  onTrackDossier,
+  onShowPipeline,
   onNavigateTo,
   onOpenNewOpportunity,
   onOpenNewSession,
@@ -86,7 +91,6 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
   onDeleteAvatar,
   onUpdateUser,
   onBackFromProfile,
-  pendingReviewCount = 0
 }) => {
   switch (currentSection) {
     case 'mon_profil':
@@ -99,17 +103,15 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       return (
         <DashboardView
           kpis={kpis}
+          pipeline={pipeline}
+          sessions={sessions}
+          factures={factures}
           domainOpportunities={domainOpportunities}
-          facturationStatuts={facturationStatuts}
-          activites={activites}
           currentRole={currentRole}
           isLoading={dashboardLoading}
           notice={dashboardNotice}
-          pendingReviewCount={pendingReviewCount}
           onRefresh={onRefreshData}
           onNavigateTo={onNavigateTo}
-          onOpenNewOpportunity={onOpenNewOpportunity}
-          onOpenNewSession={onOpenNewSession}
           authUser={authUser}
         />
       );
@@ -118,6 +120,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       return (
         <VeilleMarcheView
           veilles={veilles}
+          onTrackDossier={onTrackDossier}
           onNavigateToSection={onNavigateTo}
           onRefreshData={onRefreshData}
           canTriggerDetection={currentRole === 'Dir.' || currentRole === 'Assis.'}
@@ -128,6 +131,8 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       return (
         <OpportunitesCrmView
           opportunites={opportunites}
+          trackedDossierId={trackedDossierId}
+          onTrackDossier={onTrackDossier}
           onOpenNewOpportunity={onOpenNewOpportunity}
           onRefreshData={onRefreshData}
           canDeleteOpportunities={currentRole === 'Dir.' || currentRole === 'Assis.'}
@@ -138,6 +143,7 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     case 'formateurs_staff':
       return (
         <FormateursStaffView
+          notificationCandidateId={notificationTarget?.kind === 'cv' ? notificationTarget.target_id : undefined}
           formateurs={formateurs}
           sessions={sessions}
           opportunites={opportunites}
@@ -156,7 +162,9 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
     case 'sessions_groupes':
       return (
         <SessionsGroupesView
+          evaluationNotification={notificationTarget?.kind !== 'cv' ? notificationTarget : undefined}
           sessions={sessions}
+          onTrackDossier={onTrackDossier}
           presences={presences}
           onOpenNewSession={onOpenNewSession}
           onRefreshData={onRefreshData}
@@ -186,34 +194,35 @@ export const ViewRouter: React.FC<ViewRouterProps> = ({
       return currentRole === 'Form.' ? null : (
         <DossiersFormationView
           opportunites={opportunites}
+          trackedDossierId={trackedDossierId}
+          onTrackDossier={onTrackDossier}
           sessions={sessions}
           formateurs={formateurs}
           factures={factures}
           onRefreshData={onRefreshData}
           onNavigateTo={onNavigateTo}
+          onShowPipeline={onShowPipeline}
           canManagePreparation={currentRole === 'Dir.' || currentRole === 'Assis.'}
           onOpenNewInvoice={onOpenNewInvoice}
         />
       );
 
     case 'espace_ia':
-      return <EspaceIAView readOnly={currentRole === 'Form.'} trainerMode={currentRole === 'Form.'} onNavigateToSection={onNavigateTo} dashboardStats={kpis as Record<string, unknown>} />;
+      return <EspaceIAView readOnly={currentRole === 'Form.'} trainerMode={currentRole === 'Form.'} onNavigateToSection={onNavigateTo} onTrackDossier={onTrackDossier} dashboardStats={kpis as Record<string, unknown>} />;
 
     default:
       return (
         <DashboardView
           kpis={kpis}
+          pipeline={pipeline}
+          sessions={sessions}
+          factures={factures}
           domainOpportunities={domainOpportunities}
-          facturationStatuts={facturationStatuts}
-          activites={activites}
           currentRole={currentRole}
           isLoading={dashboardLoading}
           notice={dashboardNotice}
-          pendingReviewCount={pendingReviewCount}
           onRefresh={onRefreshData}
           onNavigateTo={onNavigateTo}
-          onOpenNewOpportunity={onOpenNewOpportunity}
-          onOpenNewSession={onOpenNewSession}
           authUser={authUser}
         />
       );

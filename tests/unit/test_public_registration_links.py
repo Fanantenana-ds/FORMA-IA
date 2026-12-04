@@ -115,8 +115,8 @@ def test_assessment_context_is_bounded_and_samples_passages_across_the_support(m
 
     assert len(context) <= routes._ASSESSMENT_CONTEXT_MAX_CHARS
     assert context.count("[Document :") <= routes._ASSESSMENT_CONTEXT_MAX_PASSAGES
-    assert "passage 0]" in context
-    assert "passage 34]" in context
+    assert "passage 0; source_id=s1]" in context
+    assert "passage 34; source_id=s14]" in context
 
 
 def test_rag_context_without_session_does_not_query_any_documents():
@@ -255,11 +255,12 @@ def test_assessment_accepts_reformulation_from_a_cited_support_concept():
 def test_assessment_generates_ten_questions_from_existing_session_chunks(monkeypatch, stage):
     citation = "La méthode RTFCE comprend le rôle, la tâche, le format, le contexte et l’exemple."
     questions = []
-    for index in range(10):
+    for index in range(13):
+        stem_index = index % 10 + 1
         questions.append({
             "id": f"q{index + 1}",
             "competence": "Méthode RTFCE",
-            "enonce": f"Question distincte {index + 1} sur la méthode RTFCE ?",
+            "enonce": f"Question distincte {stem_index} sur la méthode RTFCE ?",
             "options": [
                 {"id": "A", "label": "Le rôle"}, {"id": "B", "label": "La tâche"},
                 {"id": "C", "label": "Le format"}, {"id": "D", "label": "Le contexte"},
@@ -273,9 +274,9 @@ def test_assessment_generates_ten_questions_from_existing_session_chunks(monkeyp
 
     class FauxLLM:
         async def generate(self, **kwargs):
-            assert kwargs["max_tokens"] == 1700
+            assert kwargs["max_tokens"] == 4000
             assert kwargs["reasoning_effort"] == "low"
-            assert "exactement 10" in kwargs["user_prompt"]
+            assert "exactement 13" in kwargs["user_prompt"]
             return {"content": json.dumps({"questions": questions})}
 
     monkeypatch.setattr(routes, "_rag_context_for_formation", existing_context)
@@ -299,7 +300,7 @@ def test_assessment_retries_once_with_compact_context_after_tpm_payload_rejectio
             {"id": "C", "label": "Le format"}, {"id": "D", "label": "Le contexte"},
         ],
         "correct_answer": "A",
-        "preuve_support": citation,
+        "source_id": "s1",
     } for index in range(1, 11)]
     contexte = "\n\n".join(
         f"[Document : support.pdf ; module : Module {index} ; passage {index}]\n"
@@ -365,6 +366,57 @@ def test_assessment_does_not_retry_unrelated_llm_errors():
     assert len(calls) == 1
 
 
+def test_assessment_retries_once_after_provider_timeout(monkeypatch):
+    calls = []
+    delays = []
+
+    async def fake_sleep(delay):
+        delays.append(delay)
+
+    class FauxLLM:
+        async def generate(self, **_kwargs):
+            calls.append(True)
+            if len(calls) == 1:
+                raise routes.LLMTimeoutError("Timeout Groq : Request timed out")
+            return {"content": '{"questions": []}', "finish_reason": "stop"}
+
+    monkeypatch.setattr("asyncio.sleep", fake_sleep)
+    response = asyncio.run(routes._generate_assessment_json(
+        FauxLLM(), system_prompt="JSON", user_prompt="questionnaire", json_mode=True,
+    ))
+
+    assert response["content"] == '{"questions": []}'
+    assert len(calls) == 2
+    assert delays == [1]
+
+
+def test_assessment_returns_clear_503_after_repeated_provider_timeout(monkeypatch):
+    calls = []
+
+    async def existing_context(*_args, **_kwargs):
+        return "[Document : module.pdf ; module : Module 1 ; passage 1] Notion pédagogique vérifiable."
+
+    async def fake_sleep(_delay):
+        return None
+
+    class FauxLLM:
+        async def generate(self, **_kwargs):
+            calls.append(True)
+            raise routes.LLMTimeoutError("Timeout Groq : Request timed out")
+
+    monkeypatch.setattr(routes, "_rag_context_for_formation", existing_context)
+    monkeypatch.setattr(routes, "get_llm_provider", lambda: FauxLLM())
+    monkeypatch.setattr("asyncio.sleep", fake_sleep)
+    session = SimpleNamespace(id="session-timeout", formation_code="FID", titre="Formation test")
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(routes._generate_assessment(session))
+
+    assert error.value.status_code == 503
+    assert "service IA n'a pas répondu à temps" in error.value.detail
+    assert len(calls) == 2
+
+
 def test_assessment_normalizes_option_labels_without_weakening_source_proof():
     question = routes._normaliser_question_llm({
         "question": "Quel élément décrit la forme attendue ?",
@@ -385,6 +437,30 @@ def test_assessment_normalizes_option_labels_without_weakening_source_proof():
     assert routes._question_est_justifiee(
         question,
         routes._normaliser_preuve(question["preuve_support"]),
+    ) is True
+
+
+def test_assessment_recovers_when_model_returns_an_invalid_source_id():
+    question = {
+        "id": "q1", "competence": "Méthode RTFCE",
+        "enonce": "Quelle composante de RTFCE précise la forme de la réponse ?",
+        "options": [
+            {"id": "A", "label": "Le rôle"}, {"id": "B", "label": "La tâche"},
+            {"id": "C", "label": "Le format"}, {"id": "D", "label": "Le contexte"},
+        ],
+        "correct_answer": "C", "source_id": "source-inconnu",
+    }
+    sources = {
+        "s1": "Les sessions sont planifiées par l'équipe administrative.",
+        "s2": "La méthode RTFCE comprend le rôle, la tâche, le format, le contexte et l'exemple.",
+    }
+
+    linked = routes._lier_question_a_sa_source(question, sources)
+
+    assert linked is not None
+    assert linked["preuve_support"] == sources["s2"]
+    assert routes._question_est_justifiee(
+        linked, routes._normaliser_preuve(sources["s2"]),
     ) is True
 
 
@@ -429,8 +505,8 @@ def test_assessment_repairs_missing_questions_from_real_context_for_final_stage(
             calls.append(kwargs)
             if len(calls) == 1:
                 return {"content": json.dumps({"questions": questions})}
-            assert kwargs["max_tokens"] == 600
-            assert "2 question(s)" in kwargs["user_prompt"]
+            assert kwargs["max_tokens"] == 1250
+            assert "exactement 5 questions QCM candidates" in kwargs["user_prompt"]
             assert "Extraits autorisés" in kwargs["user_prompt"]
             return {"content": json.dumps({"questions": repaired})}
 

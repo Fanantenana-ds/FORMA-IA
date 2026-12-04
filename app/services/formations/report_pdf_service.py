@@ -16,9 +16,7 @@ LOGO_PATH = Path(__file__).resolve().parents[2] / "templates" / "logo_altiora_pr
 
 # ── Couleurs ALTIORA ──────────────────────────────────────────
 NAVY       = "#0B1F4D"
-DARK_NAVY  = "#001736"
 GOLD       = "#C9A84C"
-GOLD_LIGHT = "#E8C97A"
 WHITE      = "#FFFFFF"
 LIGHT_BG   = "#F4F6FA"
 SLATE      = "#64748B"
@@ -117,56 +115,37 @@ def generate_report_pdf(report_data: dict[str, Any]) -> bytes:
     # ══════════════════════════════════════════════════════════
     page_num[0] = 1
 
-    # Fond navy haut (40% de la page)
-    cover_h = H * 0.42
-    pdf.setFillColor(_hex(DARK_NAVY))
-    pdf.rect(0, H - cover_h, W, cover_h, fill=1, stroke=0)
-
-    # Bande or fine sous le fond navy
-    pdf.setFillColor(_hex(GOLD))
-    pdf.rect(0, H - cover_h - 3, W, 3, fill=1, stroke=0)
-
-    # Logo en haut à gauche
     if logo:
-        pdf.drawImage(logo, margin_l, H - cover_h + 12 * mm,
-                      width=38 * mm, height=20 * mm,
-                      preserveAspectRatio=True, anchor="nw", mask="auto")
+        logo_w, logo_h = 38 * mm, 24 * mm
+        logo_x, logo_y = W - margin_r - logo_w, H - 14 * mm - logo_h
+        pdf.setFillColor(_hex(WHITE))
+        pdf.rect(logo_x, logo_y, logo_w, logo_h, fill=1, stroke=0)
+        pdf.drawImage(logo, logo_x, logo_y, width=logo_w, height=logo_h,
+                      preserveAspectRatio=True, anchor="ne", mask="auto")
 
-    # Numéro de référence en haut à droite
-    ref = report_data.get("metadata", {}).get("session_id", "")
+    ref = (report_data.get("metadata") or {}).get("session_id", "")
     if ref:
         pdf.setFont(font_reg, 7)
-        pdf.setFillColor(_hex(GOLD_LIGHT))
-        pdf.drawRightString(W - margin_r, H - 10 * mm, f"Réf. session : {ref}")
+        pdf.setFillColor(_hex(SLATE))
+        pdf.drawString(margin_l, H - 26 * mm, f"Réf. session : {ref}")
 
-    # Titre du rapport
-    titre = report_data.get("titre_rapport", "RAPPORT DE FORMATION")
-    pdf.setFillColor(_hex(WHITE))
-    pdf.setFont(font_bold, 20)
-    titre_lines = _wrap_text(titre, font_bold, 20, content_w, pdf)
-    ty = H - cover_h * 0.38
-    for line in titre_lines:
-        pdf.drawCentredString(W / 2, ty, line)
-        ty -= 24
-
-    # Ligne or décorative centrée
-    bar_w = 60 * mm
-    pdf.setFillColor(_hex(GOLD))
-    pdf.rect(W / 2 - bar_w / 2, ty - 4, bar_w, 2, fill=1, stroke=0)
-    ty -= 14
-
-    # Sous-titre / session
-    pres = report_data.get("presentation", {})
-    sous = pres.get("titre_formation", "")
-    if sous:
-        pdf.setFont(font_italic, 10)
-        pdf.setFillColor(_hex(GOLD_LIGHT))
-        for line in _wrap_text(sous, font_italic, 10, content_w * 0.8, pdf):
+    pres = report_data.get("presentation") or {}
+    titre = pres.get("titre_formation") or str(report_data.get("titre_rapport") or "").removeprefix("RAPPORT DE FORMATION — ")
+    ty = H - 63 * mm
+    pdf.setFillColor(_hex(NAVY))
+    pdf.setFont(font_bold, 23)
+    pdf.drawCentredString(W / 2, ty, "RAPPORT DE FORMATION")
+    ty -= 11 * mm
+    if titre and titre.casefold() != "rapport de formation":
+        pdf.setFont(font_reg, 16)
+        for line in _wrap_text(titre, font_reg, 16, content_w, pdf):
             pdf.drawCentredString(W / 2, ty, line)
-            ty -= 13
+            ty -= 20
 
-    # Zone blanche inférieure — infos clés
-    info_top = H - cover_h - 3
+    bar_w = 38 * mm
+    pdf.setFillColor(_hex(GOLD))
+    pdf.rect(W / 2 - bar_w / 2, ty - 3 * mm, bar_w, 2, fill=1, stroke=0)
+    info_top = ty - 13 * mm
     info_bottom = info_top - 65 * mm
     pdf.setFillColor(_hex(LIGHT_BG))
     pdf.rect(margin_l, info_bottom, content_w, 65 * mm, fill=1, stroke=0)
@@ -591,17 +570,16 @@ def _draw_table(pdf, headers, rows, y, font_reg, font_bold, ml, cw, ensure_space
 def _draw_running_header(pdf, font_bold: str, font_italic: str,
                           W: float, H: float, ml: float, logo, titre: str):
     from reportlab.lib.units import mm
-    pdf.setFillColor(_hex(NAVY))
-    pdf.rect(0, H - 12 * mm, W, 12 * mm, fill=1, stroke=0)
     pdf.setFillColor(_hex(GOLD))
-    pdf.rect(0, H - 12 * mm - 1.5, W, 1.5, fill=1, stroke=0)
+    pdf.rect(ml, H - 18 * mm, W - 2 * ml, 1, fill=1, stroke=0)
     if logo:
-        pdf.drawImage(logo, ml, H - 11 * mm, width=22 * mm, height=8 * mm,
-                      preserveAspectRatio=True, anchor="nw", mask="auto")
+        pdf.drawImage(logo, W - ml - 24 * mm, H - 16 * mm, width=24 * mm, height=12 * mm,
+                      preserveAspectRatio=True, anchor="ne", mask="auto")
     pdf.setFont(font_bold, 8)
-    pdf.setFillColor(_hex(WHITE))
+    pdf.setFillColor(_hex(NAVY))
     short = titre[:70] + ("…" if len(titre) > 70 else "")
-    pdf.drawCentredString(W / 2, H - 8 * mm, short)
+    for index, line in enumerate(_wrap_text(short, font_bold, 8, W - 2 * ml - 30 * mm, pdf)):
+        pdf.drawString(ml, H - 10 * mm - index * 10, line)
 
 
 def _draw_footer(pdf, font_reg: str, font_italic: str,

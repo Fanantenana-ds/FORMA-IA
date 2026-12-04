@@ -1,0 +1,50 @@
+.forma-stat-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 36rem) {
+  .forma-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 68rem) {
+  .forma-stat-grid[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .forma-stat-grid[data-columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .forma-stat-grid[data-columns="5"] { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+}
+
+.forma-stat-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--color-brand-navy) 13%, white);
+  border-radius: 1rem;
+  background: var(--color-brand-surface);
+  color: var(--color-brand-navy);
+  text-align: left;
+  transition: border-color 180ms;
+}
+
+button.forma-stat-card:is(:hover, :focus-visible) { border-color: var(--color-brand-gold); }
+
+.forma-stat-heading { display: flex; align-items: center; gap: 0.625rem; }
+.forma-stat-icon {
+  display: grid;
+  flex-shrink: 0;
+  width: 2.125rem;
+  height: 2.125rem;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: color-mix(in srgb, var(--color-brand-gold) 15%, white);
+}
+.forma-stat-label { font-size: 0.875rem; font-weight: 700; line-height: 1.3; }
+.forma-stat-value { font-size: clamp(1.375rem, 2vw, 1.875rem); font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.forma-stat-detail, .forma-stat-progress-label { color: var(--color-brand-neutralGray); font-size: 0.75rem; }
+.forma-stat-progress { display: grid; gap: 0.25rem; }
+.forma-stat-track { position: relative; display: block; height: 0.3rem; border-radius: 999px; background: color-mix(in srgb, var(--color-brand-navy) 15%, white); }
+.forma-stat-track > span:first-child { display: block; height: 100%; border-radius: inherit; background: var(--color-brand-gold); }
+.forma-stat-target { position: absolute; inset-block: -2px; width: 2px; background: var(--color-brand-navy); }
+.forma-stat-footer { display: flex; align-items: center; justify-content: space-between; margin-top: auto; padding-top: 0.6rem; border-top: 1px solid color-mix(in srgb, var(--color-brand-navy) 13%, white); font-size: 0.75rem; font-weight: 700; }

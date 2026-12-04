@@ -1,3 +1,4 @@
+import { StatCard, StatCards } from '../StatCards';
 ﻿import React, { useState, useEffect, useRef } from 'react';
 import {
   CalendarDays,
@@ -28,12 +29,14 @@ import {
 import { PageHeader } from '../PageHeader';
 import { ConfirmDialog, useConfirmDialog } from '../ConfirmDialog';
 import { Session, PresenceRecord, MenuSection, OpportuniteCRM } from '../../types';
-import { apiService } from '../../services/api';
+import { apiService, type SubmissionNotification } from '../../services/api';
 import { SessionsM5Panel } from './SessionsM5Panel';
 import { listenForVoiceAction, type VoiceActionContext } from '../../services/voiceActionContext';
 
 interface SessionsGroupesViewProps {
+  evaluationNotification?: SubmissionNotification | null;
   sessions: Session[];
+  onTrackDossier?: (opportunityId: string) => void;
   presences?: PresenceRecord[];
   onOpenNewSession: () => void;
   onRefreshData?: () => Promise<void> | void;
@@ -57,7 +60,9 @@ const mapSessionParticipant = (p: any, sessionId: string, sessionTitle: string):
 });
 
 export const SessionsGroupesView: React.FC<SessionsGroupesViewProps> = ({
+  evaluationNotification,
   sessions,
+  onTrackDossier,
   presences: initialPresencesProps = [],
   onOpenNewSession,
   onRefreshData,
@@ -142,6 +147,10 @@ export const SessionsGroupesView: React.FC<SessionsGroupesViewProps> = ({
   const [supportsError, setSupportsError] = useState('');
   const participantCsvInput = useRef<HTMLInputElement>(null);
   const activeSession = sessions.find((s) => s.id === selectedSessionId);
+  const opportunityId = activeSession?.opportuniteId;
+  useEffect(() => {
+    if (opportunityId) onTrackDossier?.(opportunityId);
+  }, [opportunityId, onTrackDossier]);
   const pedagogicalSupports = sessionSupports.filter(item => item.collection === 'support');
   const assessmentSupportReady = pedagogicalSupports.length > 0 && pedagogicalSupports.every(item => item.statut === 'indexe' && Number(item.nb_chunks) > 0);
   const indexedSupportChunks = pedagogicalSupports.reduce((sum, item) => sum + (item.statut === 'indexe' ? Number(item.nb_chunks ?? 0) : 0), 0);
@@ -291,6 +300,31 @@ export const SessionsGroupesView: React.FC<SessionsGroupesViewProps> = ({
     });
     return () => { cancelled = true; };
   }, [sessions]);
+
+  const evaluationSession = sessions.find(session => session.id === evaluationNotification?.target_id);
+  useEffect(() => {
+    if (!evaluationNotification || !evaluationSession) return;
+    const { id, intitule } = evaluationSession;
+    setSelectedSessionId(id);
+    setParticipantSearch('');
+    let cancelled = false;
+    void apiService.getParticipants(id).then(participants => {
+      if (cancelled) return;
+      setPresencesList(previous => [
+        ...previous.filter(participant => participant.sessionId !== id),
+        ...participants.map(participant => mapSessionParticipant(participant, id, intitule)),
+      ]);
+    }).catch(() => {
+      if (!cancelled) setParticipantError('Les résultats de la session sont momentanément indisponibles.');
+    });
+    return () => { cancelled = true; };
+  }, [evaluationNotification, evaluationSession]);
+
+  useEffect(() => {
+    if (evaluationNotification && selectedSessionId === evaluationNotification.target_id) {
+      document.getElementById('resultats-participants-session')?.scrollIntoView({ block: 'start' });
+    }
+  }, [evaluationNotification, selectedSessionId]);
 
   // Filtered sessions
   const filteredSessions = sessions.filter(
@@ -497,9 +531,9 @@ export const SessionsGroupesView: React.FC<SessionsGroupesViewProps> = ({
 
         return (
           <>
-            <PageHeader
+            <PageHeader image="formation"
               icon={<CalendarDays size={22} />}
-              badge="M5 — 6 Agents IA"
+              badge="Suivi des formations"
               title="Sessions & Groupes"
               subtitle="Organisez les sessions, activez les agents IA de suivi et générez les attestations automatiquement."
               actions={!readOnly ? (
@@ -511,20 +545,16 @@ export const SessionsGroupesView: React.FC<SessionsGroupesViewProps> = ({
 
             {sessionDeleteError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700">{sessionDeleteError}</div>}
 
-            {/* KPI Bar */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {[
-                { label: 'Total sessions', value: sessions.length, color: 'text-[#11162A]', bg: 'bg-white' },
-                { label: 'En cours', value: countEnCours, color: 'text-emerald-700', bg: 'bg-emerald-50' },
-                { label: 'Planifiées', value: countPlanifiee, color: 'text-blue-700', bg: 'bg-blue-50' },
-                { label: 'Terminées', value: countTerminee, color: 'text-slate-600', bg: 'bg-slate-50' },
-              ].map(kpi => (
-                <div key={kpi.label} className={`${kpi.bg} rounded-xl border border-slate-200 px-4 py-3 flex flex-col gap-0.5`}>
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider">{kpi.label}</span>
-                  <span className={`text-2xl font-extrabold ${kpi.color}`}>{kpi.value}</span>
-                </div>
-              ))}
-            </div>
+            <StatCards label="Indicateurs des sessions">
+              <StatCard label="Total des sessions" value={sessions.length} icon={<CalendarDays size={17} />}
+                action={{ label: 'Voir toutes les sessions', run: () => setStatusFilter('Toutes') }} />
+              <StatCard label="En cours" value={countEnCours} icon={<Clock size={17} />}
+                action={{ label: 'Voir les sessions en cours', run: () => setStatusFilter('En cours') }} />
+              <StatCard label="Planifiées" value={countPlanifiee} icon={<ClipboardList size={17} />}
+                action={{ label: 'Voir les sessions planifiées', run: () => setStatusFilter('Planifiée') }} />
+              <StatCard label="Terminées" value={countTerminee} icon={<CheckCheck size={17} />}
+                action={{ label: 'Voir les sessions terminées', run: () => setStatusFilter('Terminée') }} />
+            </StatCards>
 
             {/* Search + filter chips */}
             <div className="flex flex-col sm:flex-row gap-3">
@@ -892,7 +922,7 @@ export const SessionsGroupesView: React.FC<SessionsGroupesViewProps> = ({
           </div>
 
           {/* Participants Table List */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-x-auto">
+          <div id="resultats-participants-session" className="scroll-mt-36 overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-xs">
             <div className="min-w-[1120px]">
               <div className="p-4 bg-[#F4F5F3] border-b border-slate-200 font-bold text-[10px] text-slate-600 uppercase tracking-wider grid grid-cols-14 gap-2 items-center">
                 <div className="col-span-2">Nom</div><div className="col-span-2">Prénom</div><div className="col-span-2">Organisme / Entreprise</div><div className="col-span-2">Poste</div><div className="col-span-2">Niveau initial</div><div className="col-span-2">Niveau final</div><div className="col-span-1">Inscription</div><div className="col-span-1 text-center">Action</div>

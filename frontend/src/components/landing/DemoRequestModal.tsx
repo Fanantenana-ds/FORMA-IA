@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 
 interface DemoRequestModalProps {
@@ -87,7 +88,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({ open, onClos
             </svg>
           </button>
           <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full bg-brand-gold/15 border border-brand-gold/30 text-brand-navy text-[11px] font-bold uppercase tracking-wider mb-2.5">
-            <span>✨ DÉMO PERSONNALISÉE</span>
+            <Sparkles size={14} aria-hidden="true" /><span>DÉMO PERSONNALISÉE</span>
           </div>
           <h3 id="demo-modal-title" className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             Découvrez la puissance de FORMA-IA
@@ -98,6 +99,24 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({ open, onClos
         </div>
 
         <div className="p-6 sm:p-8">
+          <section aria-labelledby="demo-video-title" className="mb-7">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h4 id="demo-video-title" className="text-base font-bold text-brand-darkNavy">
+                FORMA-IA en 35 secondes
+              </h4>
+              <span className="text-xs text-slate-500">Présentation animée sans son</span>
+            </div>
+            <video
+              aria-labelledby="demo-video-title"
+              className="aspect-video w-full rounded-xl bg-brand-darkNavy"
+              controls
+              playsInline
+              preload="metadata"
+              src={`${import.meta.env.BASE_URL}presentation-forma-ia.webm`}
+            >
+              <a href={`${import.meta.env.BASE_URL}presentation-forma-ia.webm`}>Télécharger la vidéo FORMA-IA</a>
+            </video>
+          </section>
           {!submitted ? (
             <form className="space-y-5" onSubmit={handleSubmit}>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

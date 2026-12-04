@@ -5,6 +5,61 @@
   to { transform: scaleY(1); opacity: 1; }
 }
 
+.vocal-option {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem;
+  border-radius: 0.5rem;
+  text-align: left;
+}
+.vocal-option:not(:disabled):hover { background: rgb(255 255 255 / 10%); }
+.vocal-option:disabled { opacity: 0.45; }
+
+.vocal-avatar {
+  position: relative;
+  display: grid;
+  width: 5.5rem;
+  height: 5.5rem;
+  place-items: center;
+  color: var(--color-brand-goldLight);
+}
+.vocal-avatar-ring {
+  position: absolute;
+  inset: 0;
+  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 34%, transparent);
+  border-radius: 50%;
+}
+.vocal-avatar-face {
+  position: relative;
+  display: grid;
+  width: 3.75rem;
+  height: 3.75rem;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 40%, transparent);
+  border-radius: 1.25rem;
+  background: var(--color-brand-navy);
+}
+.vocal-avatar[data-listening="true"] { color: var(--color-brand-success); }
+.vocal-avatar[data-listening="true"] .vocal-avatar-ring { border-color: currentColor; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .vocal-avatar-face { animation: vocalAvatarFloat 4s ease-in-out infinite; }
+  .vocal-avatar-ring { animation: vocalAvatarPulse 4s ease-out infinite; }
+  .vocal-avatar[data-listening="true"] .vocal-avatar-ring { animation-duration: 1.45s; }
+}
+
+@keyframes vocalAvatarFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes vocalAvatarPulse {
+  0% { transform: scale(0.82); opacity: 0.9; }
+  75%, 100% { transform: scale(1.12); opacity: 0.18; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .forma-landing .landing-enter {
     animation: formaLandingEnter 850ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--landing-delay, 0ms) backwards;
@@ -17,16 +72,26 @@
 }
 
 /* ------------------------------------------------------------------ */
-/* Thème de la page d'accueil FORMA-IA (couleurs, animations)          */
+/* Charte graphique ALTIORA Web & Mobile                             */
 /* ------------------------------------------------------------------ */
 @theme {
+  --font-sans: "Manrope", system-ui, sans-serif;
+  --font-weight-black: 800;
   --color-brand-navy: #0B1F4D;
   --color-brand-darkNavy: #06132F;
   --color-brand-gold: #D4AF37;
   --color-brand-goldDark: #B88A1A;
   --color-brand-goldLight: #F3E5AB;
-  --color-brand-accent: #38BDF8;
+  --color-brand-accent: #0B3D7A;
   --color-brand-neutralGray: #5D5D5D;
+  --color-brand-heading: #131313;
+  --color-brand-surface: #FFFFFF;
+  --color-brand-canvas: #F8F8F8;
+  --color-brand-link: #1D70B8;
+  --color-brand-link-hover: #003078;
+  --color-brand-disabled: #DCDCDC;
+  --color-brand-success: #00C21C;
+  --color-brand-error: #DF3434;
 
   --animate-float-slow: floatSlow 6s ease-in-out infinite;
   --animate-float-med: floatMed 4.5s ease-in-out infinite;
@@ -101,6 +166,60 @@
   }
 }
 
+@layer base {
+  body {
+    background-color: var(--color-brand-canvas);
+    color: var(--color-brand-neutralGray);
+    font-family: var(--font-sans);
+    font-weight: 400;
+  }
+
+  :where(h1, h2) { font-weight: 800; }
+  :where(a[href]) { color: var(--color-brand-link); }
+  :where(a[href]:hover) { color: var(--color-brand-link-hover); }
+
+  :where(input:not([type]), input:is([type="text"], [type="search"], [type="email"], [type="password"], [type="tel"], [type="url"], [type="number"], [type="date"]), select, textarea) {
+    background-color: var(--color-brand-canvas);
+    border-radius: 0.625rem;
+  }
+
+  :where(a, button, input, select, textarea):focus-visible {
+    outline: 2px solid var(--color-brand-link);
+    outline-offset: 2px;
+  }
+}
+
+/* Palette des actions pleines, y compris les boutons des écrans existants. */
+button:is(.bg-brand-navy, .bg-brand-darkNavy, .bg-\[\#0B1F4D\], .bg-\[\#06132F\], .bg-\[\#11162A\], .bg-\[\#0A1628\], .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-600, .bg-indigo-700) {
+  --action-fill: var(--color-brand-navy);
+  --action-hover: var(--color-brand-darkNavy);
+}
+button:is(.bg-brand-error, .bg-red-500, .bg-red-600, .bg-red-700) {
+  --action-fill: color-mix(in srgb, var(--color-brand-error) 90%, black);
+  --action-hover: color-mix(in srgb, var(--color-brand-error) 76%, black);
+}
+button:is(.bg-brand-gold, .bg-amber-500, .bg-amber-600, .bg-amber-700, .bg-orange-600) {
+  --action-fill: var(--color-brand-gold);
+  --action-hover: var(--color-brand-goldDark);
+  --action-ink: var(--color-brand-darkNavy);
+}
+button:is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800) {
+  --action-fill: color-mix(in srgb, var(--color-brand-success) 59%, var(--color-brand-darkNavy));
+  --action-hover: color-mix(in srgb, var(--color-brand-success) 45%, var(--color-brand-darkNavy));
+}
+button:is(.bg-brand-navy, .bg-brand-darkNavy, .bg-\[\#0B1F4D\], .bg-\[\#06132F\], .bg-\[\#11162A\], .bg-\[\#0A1628\], .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-600, .bg-indigo-700, .bg-brand-error, .bg-red-500, .bg-red-600, .bg-red-700, .bg-brand-gold, .bg-amber-500, .bg-amber-600, .bg-amber-700, .bg-orange-600, .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800) {
+  background-color: var(--action-fill);
+  color: var(--action-ink, white);
+}
+button:is(.bg-brand-navy, .bg-brand-darkNavy, .bg-\[\#0B1F4D\], .bg-\[\#06132F\], .bg-\[\#11162A\], .bg-\[\#0A1628\], .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-600, .bg-indigo-700, .bg-brand-error, .bg-red-500, .bg-red-600, .bg-red-700, .bg-brand-gold, .bg-amber-500, .bg-amber-600, .bg-amber-700, .bg-orange-600, .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800):enabled:hover {
+  background-color: var(--action-hover);
+}
+button:is(.bg-brand-navy, .bg-brand-darkNavy, .bg-\[\#0B1F4D\], .bg-\[\#06132F\], .bg-\[\#11162A\], .bg-\[\#0A1628\], .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-600, .bg-indigo-700, .bg-brand-error, .bg-red-500, .bg-red-600, .bg-red-700, .bg-brand-gold, .bg-amber-500, .bg-amber-600, .bg-amber-700, .bg-orange-600, .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800):disabled {
+  background-color: var(--color-brand-disabled);
+  color: var(--color-brand-neutralGray);
+  opacity: 1;
+}
+
 html {
   scroll-behavior: smooth;
 }
@@ -109,6 +228,16 @@ html {
    préfère réduire les animations dans son système. */
 .app-page-enter {
   animation: appPageEnter 260ms ease-out both;
+}
+
+/* Cartes et panneaux de l’espace connecté. */
+.app-page-enter :is(div, section, article, button, a).border:is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(.shadow, .shadow-sm, .shadow-xs, .shadow-md, .shadow-lg):not([role="dialog"], [role="dialog"] *) {
+  box-shadow: none;
+}
+
+.app-page-enter :is(article, div, button, a).border:is([class~="hover:shadow-sm"], [class~="hover:shadow-md"], [class~="hover:shadow-lg"]):not([role="dialog"], [role="dialog"] *):hover {
+  border-color: var(--color-brand-gold);
+  box-shadow: none;
 }
 
 @keyframes appPageEnter {
@@ -127,31 +256,29 @@ html {
   }
 }
 
-/* Typographie propre à la landing (n'affecte pas le tableau de bord) */
 .forma-landing {
-  font-family: 'Inter', 'Roboto', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  background-color: #FFFFFF;
-  color: #1F2937;
+  background-color: var(--color-brand-surface);
+  color: var(--color-brand-neutralGray);
   overflow-x: hidden;
 }
 
 .forma-landing .text-gold-gradient {
-  background: linear-gradient(135deg, #F59E0B 0%, #D4AF37 50%, #FDE68A 100%);
+  background: linear-gradient(135deg, var(--color-brand-goldDark), var(--color-brand-gold), var(--color-brand-goldLight));
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .forma-landing .text-gold-solid-gradient {
-  background: linear-gradient(135deg, #D4AF37 0%, #B88A1A 100%);
+  background: linear-gradient(135deg, var(--color-brand-gold), var(--color-brand-goldDark));
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .forma-landing .border-gold-glow {
-  border: 1px solid rgba(212, 175, 55, 0.4);
-  box-shadow: 0 0 25px rgba(212, 175, 55, 0.15);
+  border: 1px solid color-mix(in srgb, var(--color-brand-gold) 40%, transparent);
+  box-shadow: 0 0 25px color-mix(in srgb, var(--color-brand-gold) 15%, transparent);
 }
 
 .forma-landing .nav-link {
@@ -165,7 +292,7 @@ html {
   height: 2px;
   bottom: -4px;
   left: 0;
-  background-color: #D4AF37;
+  background-color: var(--color-brand-gold);
   transition: width 0.3s ease;
 }
 .forma-landing .nav-link:hover::after {
@@ -173,6 +300,7 @@ html {
 }
 
 .forma-landing .grid-bg-pattern {
+  background-color: var(--color-brand-canvas);
   background-size: 32px 32px;
   background-image:
     linear-gradient(to right, rgba(11, 31, 77, 0.05) 1px, transparent 1px),

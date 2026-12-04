@@ -59,7 +59,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onLogin }) => {
 
   return (
     <div ref={landingRef} className="forma-landing antialiased selection:bg-brand-gold selection:text-brand-darkNavy">
-      <LandingNavbar onLogin={onLogin} onOpenDemo={openDemo} />
+      <LandingNavbar onLogin={onLogin} />
       <main>
         <HeroSection />
         <FeaturesSection />

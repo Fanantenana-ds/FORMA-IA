@@ -6,6 +6,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Sidebar } from './components/Sidebar';
 import { Header, type HeaderSearchItem } from './components/Header';
+import { DossierPipelineBar } from './components/DossierPipelineBar';
 import { AuthPage } from './components/AuthPage';
 import { LandingPage } from './components/landing/LandingPage';
 import { PublicRegistrationPage } from './components/PublicRegistrationPage';
@@ -13,6 +14,8 @@ import { ViewRouter } from './components/views/ViewRouter';
 import { ModalManager } from './components/modals/ModalManager';
 import { VocalAssistant } from './components/VocalAssistant';
 import { LanguageProvider } from './contexts/LanguageContext';
+import { useDossierPipeline } from './hooks/useDossierPipeline';
+import { useTrackedDossierPipeline } from './hooks/useTrackedDossierPipeline';
 
 import {
   MenuSection,
@@ -22,8 +25,6 @@ import {
   AuthUser,
   KPIStats,
   DomainOpportunity,
-  FacturationStatut,
-  ActiviteRecente,
   Session,
   OpportuniteCRM,
   Formateur,
@@ -32,7 +33,7 @@ import {
   VeilleMarche
 } from './types';
 
-import { apiService, tokenStore, ApiError } from './services/api';
+import { apiService, tokenStore, ApiError, type SubmissionNotification } from './services/api';
 import { veilleCache } from './services/veilleCache';
 import { IS_API_CONFIGURED } from './config/env';
 import { prepareProfileAvatar, profileAvatarDataUrl } from './services/profileAvatar';
@@ -59,6 +60,7 @@ export default function App() {
 
   // Navigation
   const [currentSection, setCurrentSection] = useState<MenuSection>('tableau_de_bord');
+  const [notificationTarget, setNotificationTarget] = useState<SubmissionNotification | null>(null);
   const [previousSection, setPreviousSection] = useState<MenuSection>('tableau_de_bord');
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -69,6 +71,7 @@ export default function App() {
 
   const navigateToSection = useCallback((section: MenuSection) => {
     if (section === 'mon_profil' && currentSection !== 'mon_profil') setPreviousSection(currentSection);
+    setNotificationTarget(null);
     setCurrentSection(section);
   }, [currentSection]);
 
@@ -114,8 +117,6 @@ export default function App() {
   // Data States
   const [kpis, setKpis] = useState<KPIStats>(EMPTY_KPIS);
   const [domainOpportunities, setDomainOpportunities] = useState<DomainOpportunity[]>([]);
-  const [facturationStatuts, setFacturationStatuts] = useState<FacturationStatut[]>([]);
-  const [activites, setActivites] = useState<ActiviteRecente[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [opportunites, setOpportunites] = useState<OpportuniteCRM[]>([]);
   const [formateurs, setFormateurs] = useState<Formateur[]>([]);
@@ -124,6 +125,12 @@ export default function App() {
   const [veilles, setVeilles] = useState<VeilleMarche[]>([]);
   const [dashboardLoading, setDashboardLoading] = useState<boolean>(false);
   const [dashboardNotice, setDashboardNotice] = useState<string | null>(null);
+  const [pipelineVisible, setPipelineVisible] = useState(true);
+  const [selectedDossierId, setSelectedDossierId] = useState('');
+  const publicRegistrationToken = window.location.pathname.match(/^\/inscription-publique\/([^/]+)\/?$/)?.[1];
+  const pipelineUserId = !publicRegistrationToken && (currentRole === 'Dir.' || currentRole === 'Assis.') ? authUser?.id : undefined;
+  const pipeline = useDossierPipeline(currentSection === 'tableau_de_bord' ? pipelineUserId : undefined, opportunites, dashboardLoading);
+  const trackedDossier = useTrackedDossierPipeline(pipelineUserId, selectedDossierId);
 
   // Modals state
   const [isNewOppModalOpen, setIsNewOppModalOpen] = useState<boolean>(false);
@@ -170,8 +177,6 @@ export default function App() {
   const resetData = useCallback(() => {
     setKpis(EMPTY_KPIS);
     setDomainOpportunities([]);
-    setFacturationStatuts([]);
-    setActivites([]);
     setSessions([]);
     setOpportunites([]);
     setFormateurs([]);
@@ -187,6 +192,9 @@ export default function App() {
     setAuthUser(null);
     setShowAuthPage(false);
     setCurrentSection('tableau_de_bord');
+    setNotificationTarget(null);
+    setPipelineVisible(true);
+    setSelectedDossierId('');
     resetData();
   }, [resetData]);
 
@@ -286,8 +294,6 @@ export default function App() {
       const data = await apiService.getDashboard(role);
       setKpis(data.kpis);
       setDomainOpportunities(data.domainOpportunities);
-      setFacturationStatuts(data.facturationStatuts);
-      setActivites(data.activites);
       setDashboardNotice(
         data.partial
           ? "Certaines données n'ont pas pu être chargées : les indicateurs affichés peuvent être incomplets."
@@ -398,7 +404,6 @@ export default function App() {
     );
   }
 
-  const publicRegistrationToken = window.location.pathname.match(/^\/inscription-publique\/([^/]+)\/?$/)?.[1];
   if (publicRegistrationToken) return <PublicRegistrationPage token={decodeURIComponent(publicRegistrationToken)} />;
 
   // Vérification de la session en cours (évite un flash de la page d'accueil)
@@ -471,7 +476,7 @@ export default function App() {
 
   return (
   <LanguageProvider>
-    <div className="flex min-h-screen bg-[#F7F7F6] font-sans text-slate-800 antialiased selection:bg-brand-navy selection:text-white">
+    <div className="flex min-h-screen bg-brand-canvas font-sans text-brand-neutralGray antialiased selection:bg-brand-navy selection:text-white">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-4 right-4 z-50 bg-brand-darkNavy text-white px-4 py-3 rounded-xl shadow-2xl border border-brand-gold flex items-center gap-3 animate-in fade-in slide-in-from-top-2">
@@ -510,6 +515,10 @@ export default function App() {
           avatarUrl={avatarUrl}
           searchItems={searchItems}
           onNavigate={navigateToSection}
+          onOpenNotification={item => {
+            navigateToSection(item.kind === 'cv' ? 'formateurs_staff' : 'sessions_groupes');
+            setNotificationTarget(item);
+          }}
           isSidebarOpen={isMobileSidebarOpen}
           onToggleSidebar={() => setIsMobileSidebarOpen((open) => !open)}
           onOpenAuthModal={handleOpenAuthModal}
@@ -520,14 +529,25 @@ export default function App() {
           currentSection={currentSection}
         />
 
+        {pipelineUserId && pipelineVisible && (
+          <div className="sticky top-[60px] z-10 mx-auto w-full max-w-[1600px] px-3 pt-3 sm:px-6 lg:px-7 2xl:max-w-[1760px] 2xl:px-9">
+            <DossierPipelineBar
+              dossier={trackedDossier}
+              opportunities={opportunites}
+              selectedDossierId={selectedDossierId}
+              onSelectDossier={setSelectedDossierId}
+              onClose={() => setPipelineVisible(false)}
+            />
+          </div>
+        )}
+
         <main key={currentSection} className="app-page-enter flex-1 w-full max-w-[1600px] 2xl:max-w-[1760px] mx-auto p-3 sm:p-6 lg:p-7 2xl:px-9 overflow-y-auto">
           <ViewRouter
+            notificationTarget={notificationTarget}
             currentSection={currentSection}
             currentRole={currentRole}
             kpis={kpis}
             domainOpportunities={domainOpportunities}
-            facturationStatuts={facturationStatuts}
-            activites={activites}
             veilles={veilles}
             opportunites={opportunites}
             formateurs={formateurs}
@@ -537,6 +557,10 @@ export default function App() {
             onRefreshData={loadAllData}
             dashboardLoading={dashboardLoading}
             dashboardNotice={dashboardNotice}
+            pipeline={pipeline}
+            trackedDossierId={selectedDossierId}
+            onTrackDossier={pipelineUserId ? setSelectedDossierId : undefined}
+            onShowPipeline={pipelineUserId && !pipelineVisible ? () => setPipelineVisible(true) : undefined}
             onNavigateTo={navigateToSection}
             onOpenNewOpportunity={() => setIsNewOppModalOpen(true)}
             onOpenNewSession={() => setIsNewSessionModalOpen(true)}
@@ -548,7 +572,6 @@ export default function App() {
             onDeleteAvatar={handleDeleteProfileAvatar}
             onUpdateUser={handleUpdateProfile}
             onBackFromProfile={() => navigateToSection(previousSection)}
-            pendingReviewCount={pendingReviewCount}
           />
         </main>
       </div>

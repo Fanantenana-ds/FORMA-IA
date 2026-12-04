@@ -37,6 +37,7 @@ import {
 import type { FormateurFormValues } from '../../services/formateurMapping';
 
 interface FormateursStaffViewProps {
+  notificationCandidateId?: string;
   formateurs: Formateur[];
   /** Seule la Direction peut créer, modifier ou supprimer. */
   canManage: boolean;
@@ -82,6 +83,7 @@ const inputClass =
   'w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:ring-2 focus:ring-[#0B1F4D] focus:outline-none';
 
 export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
+  notificationCandidateId,
   formateurs,
   canManage,
   onRefreshData,
@@ -137,7 +139,13 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
       return result.status === 'fulfilled' && (result.value.review ?? result.value).data?.metadata?.source === 'fallback_template';
     }).map((candidate: any) => String(candidate.id))));
   };
-  useEffect(() => { if (canManage) void refreshCandidates().catch(e => setCandidatePanelError(e.message)); }, [canManage]);
+  useEffect(() => { if (canManage) void refreshCandidates().catch(e => setCandidatePanelError(e.message)); }, [canManage, notificationCandidateId]);
+
+  useEffect(() => {
+    if (!notificationCandidateId) return;
+    const card = document.getElementById(`candidature-${notificationCandidateId}`);
+    (card ?? document.getElementById('candidatures-formateur'))?.scrollIntoView({ block: 'start' });
+  }, [candidates, notificationCandidateId]);
   useEffect(() => { if (canManage) void apiService.getApprovedTrainerContracts().then((r:any)=>setApprovedContracts(r.reviews ?? [])).catch(()=>setApprovedContracts([])); }, [canManage, contractReview]);
   const decideCandidate = async (candidate: any, decision: 'ACCEPTER' | 'REFUSER') => {
     setCandidateBusyId(String(candidate.id)); setCandidatePanelError('');
@@ -242,10 +250,10 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
 
   const generateEvaluationReport = async () => {
     const trainer = formateurs.find(f => f.id === selectedTrainerId); const session = sessions.find(s => s.id === selectedSessionId);
-    if (!trainer || !session || !evalScore || !evalAttendance) { setCandidatePanelError('Choisissez un formateur, une session et renseignez les données M5 de satisfaction et de présence.'); return; }
+    if (!trainer || !session || !evalScore || !evalAttendance) { setCandidatePanelError('Choisissez un formateur, une session et renseignez les données de satisfaction et de présence.'); return; }
     setEvaluationBusy(true); setCandidatePanelError('');
     try {
-      const result = await apiService.analyzeTrainerEvaluation({ formateur: formateurFullName(trainer), formateur_id: trainer.id, session: session.intitule, donnees_session: { satisfaction: { score_moyen: Number(evalScore), points_positifs: [], points_negatifs: [] }, presences: { taux_moyen_pct: Number(evalAttendance), anomalies: false }, rapport: `Synthèse M5 de la session ${session.intitule}` } });
+      const result = await apiService.analyzeTrainerEvaluation({ formateur: formateurFullName(trainer), formateur_id: trainer.id, session: session.intitule, donnees_session: { satisfaction: { score_moyen: Number(evalScore), points_positifs: [], points_negatifs: [] }, presences: { taux_moyen_pct: Number(evalAttendance), anomalies: false }, rapport: `Synthèse de la session ${session.intitule}` } });
       const id = result.review_id ?? result.data?._review_id;
       flash(`Rapport d'évaluation généré${id ? ` (${id})` : ''} et envoyé au circuit HITL. Après approbation, la synthèse sera visible dans Évaluation compétences.`);
     } catch (e) { setCandidatePanelError(e instanceof Error ? e.message : 'La génération du rapport a échoué.'); }
@@ -423,9 +431,9 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      <PageHeader
+      <PageHeader image="finances"
         icon={<GraduationCap size={22} />}
-        badge="M4 · Ressources Humaines"
+        badge="Ressources humaines"
         title="Formateurs & Staff"
         subtitle="Affectez les formateurs internes ou recrutez selon la charge de sessions simultanées."
         actions={canManage ? (
@@ -513,7 +521,7 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
       )}
 
       {canManage && <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-5">
-        <div className="flex items-center gap-2"><Sparkles size={18} className="text-[#0B1F4D]"/><div><h2 className="font-extrabold text-[#11162A]">M4 · Recrutement assisté</h2><p className="mt-1 text-xs text-slate-500">Analyse comparative des CV, préparation des entretiens et contrats soumis à validation humaine.</p></div></div>
+        <div className="flex items-center gap-2"><Sparkles size={18} className="text-[#0B1F4D]"/><div><h2 className="font-extrabold text-[#11162A]">Recrutement assisté</h2><p className="mt-1 text-xs text-slate-500">Analyse comparative des CV, préparation des entretiens et contrats soumis à validation humaine.</p></div></div>
         <div className="grid lg:grid-cols-2 gap-4">
           <div className="rounded-xl border border-slate-200 p-4 space-y-3"><h3 className="font-bold text-sm text-[#11162A] flex items-center gap-2"><FileUp size={15}/>Présélection de plusieurs CV</h3>
             <label className="block text-[11px] font-bold uppercase text-slate-600">CV PDF, Word ou image<input type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.txt" onChange={e=>setCvFiles(Array.from(e.target.files ?? []))} className="mt-1 block w-full text-xs normal-case font-normal"/></label>
@@ -522,7 +530,7 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
             <button disabled={!cvFiles.length || !!candidateBusyId} onClick={()=>void analyzeCvFiles()} className="w-full py-2.5 bg-[#0B1F4D] text-white rounded-xl text-xs font-bold flex justify-center items-center gap-2 disabled:opacity-50">{candidateBusyId==='bulk'?<Loader2 size={14} className="animate-spin"/>:<ClipboardList size={14}/>}Analyser et comparer {cvFiles.length || ''} CV</button>
           </div>
           <div className="rounded-xl border border-slate-200 p-4"><h3 className="font-bold text-sm text-[#11162A] mb-3">Entretiens et contrats</h3><div className="space-y-2"><select value={selectedTrainerId} onChange={e=>setSelectedTrainerId(e.target.value)} className={inputClass}><option value="">Choisir un formateur enregistré</option>{formateurs.map(t=><option key={t.id} value={t.id}>{formateurFullName(t)} · {t.specialite || 'Spécialité non renseignée'}</option>)}</select><select value={selectedSessionId} onChange={e=>setSelectedSessionId(e.target.value)} className={inputClass}><option value="">Choisir la session liée</option>{sessions.map(s=><option key={s.id} value={s.id}>{s.intitule} · {s.dateDebut || 'date à définir'}</option>)}</select><button disabled={contractBusy || !selectedSessionId || !selectedTrainerId} onClick={()=>void createContract()} className="w-full py-2.5 bg-[#11162A] text-white rounded-xl text-xs font-bold flex justify-center items-center gap-2 disabled:opacity-50">{contractBusy?<Loader2 size={14} className="animate-spin"/>:<FileSignature size={14}/>}Générer le contrat · validation HITL</button>{contractReview&&<p className="text-[11px] text-emerald-800">Contrat {contractReview} en attente dans Espace IA.</p>}</div>
-            <div className="mt-4 border-t pt-3"><h4 className="font-bold text-xs text-slate-700 flex items-center gap-2"><CalendarDays size={14}/>Rapport d'évaluation depuis M5</h4><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-[10px] font-bold uppercase text-slate-500">Satisfaction / 5<input type="number" min="0" max="5" step="0.1" value={evalScore} onChange={e=>setEvalScore(e.target.value)} className={`${inputClass} mt-1 text-xs`}/></label><label className="text-[10px] font-bold uppercase text-slate-500">Présence %<input type="number" min="0" max="100" value={evalAttendance} onChange={e=>setEvalAttendance(e.target.value)} className={`${inputClass} mt-1 text-xs`}/></label></div><button disabled={evaluationBusy} onClick={()=>void generateEvaluationReport()} className="mt-2 w-full py-2 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold flex justify-center gap-2 items-center disabled:opacity-50">{evaluationBusy?<Loader2 size={14} className="animate-spin"/>:<Sparkles size={14}/>}Générer le rapport et soumettre au HITL</button></div>
+            <div className="mt-4 border-t pt-3"><h4 className="font-bold text-xs text-slate-700 flex items-center gap-2"><CalendarDays size={14}/>Rapport d’évaluation de la session</h4><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-[10px] font-bold uppercase text-slate-500">Satisfaction / 5<input type="number" min="0" max="5" step="0.1" value={evalScore} onChange={e=>setEvalScore(e.target.value)} className={`${inputClass} mt-1 text-xs`}/></label><label className="text-[10px] font-bold uppercase text-slate-500">Présence %<input type="number" min="0" max="100" value={evalAttendance} onChange={e=>setEvalAttendance(e.target.value)} className={`${inputClass} mt-1 text-xs`}/></label></div><button disabled={evaluationBusy} onClick={()=>void generateEvaluationReport()} className="mt-2 w-full py-2 bg-emerald-50 text-emerald-800 rounded-xl text-xs font-bold flex justify-center gap-2 items-center disabled:opacity-50">{evaluationBusy?<Loader2 size={14} className="animate-spin"/>:<Sparkles size={14}/>}Générer le rapport et soumettre au HITL</button></div>
           </div>
         </div>
         {!!cvResults.length&&<div className="overflow-x-auto rounded-xl border border-slate-200"><table className="w-full text-left text-xs"><thead className="bg-slate-50 text-slate-500 uppercase text-[10px]"><tr><th className="p-3">CV</th><th className="p-3">Score</th><th className="p-3">Décision IA</th><th className="p-3">Questions d'entretien</th><th className="p-3">Validation</th></tr></thead><tbody className="divide-y divide-slate-100">{cvResults.map((r,i)=><tr key={`${r.filename}-${i}`} className="align-top"><td className="p-3 font-bold">{r.filename}{r.error&&<p className="text-red-600 font-normal">{r.error}</p>}</td><td className="p-3 font-extrabold text-[#0B1F4D]">{r.score_global ?? r.score ?? '—'}{r.score_global!=null||r.score!=null?'/100':''}</td><td className="p-3">{r.decision ?? r.recommandation ?? 'En analyse'}</td><td className="p-3"><ul className="list-disc pl-4 space-y-1">{Array.isArray(r.questions_entretien)&&r.questions_entretien.slice(0,5).map((q:any,j:number)=><li key={j}>{typeof q==='string'?q:q.question??JSON.stringify(q)}</li>)}</ul></td><td className="p-3 text-amber-700">{r.reviewId ? `À valider · ${r.reviewId}` : 'Consulter Espace IA'}</td></tr>)}</tbody></table></div>}
@@ -559,7 +567,7 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
         {candidatePanelError && <p role="alert" className="text-xs text-red-700">{candidatePanelError}</p>}
       </section>}
       {canManage && (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <section id="candidatures-formateur" className="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <h2 className="font-extrabold text-[#11162A]">Candidatures formateur</h2>
@@ -574,7 +582,8 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
               const unverified = unverifiedCandidateIds.has(String(candidate.id));
               const isBusy = candidateBusyId === String(candidate.id) || emailBusyId === String(candidate.id);
               return (
-                <div key={candidate.id} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 space-y-3">
+                <div key={candidate.id} id={`candidature-${candidate.id}`}
+                  className={`scroll-mt-36 space-y-3 rounded-xl border bg-slate-50/50 p-4 ${notificationCandidateId === String(candidate.id) ? 'border-brand-gold' : 'border-slate-200'}`}>
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-xl bg-[#0B1F4D] text-white flex items-center justify-center text-sm font-extrabold shrink-0">
                       {((candidate.prenom?.[0] ?? candidate.nom?.[0]) ?? '?').toUpperCase()}
@@ -673,7 +682,7 @@ export const FormateursStaffView: React.FC<FormateursStaffViewProps> = ({
               <section className="max-h-[88vh] w-full max-w-2xl overflow-auto rounded-2xl bg-white p-5 shadow-2xl">
                 <div className="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
                   <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#0B1F4D]">Guide d'entretien · M4</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#0B1F4D]">Guide d’entretien</span>
                     <h3 className="mt-1 text-lg font-extrabold text-[#11162A]">{interviewPack.candidate.prenom} {interviewPack.candidate.nom}</h3>
                     <p className="mt-1 text-xs text-slate-500">
                       {interviewPack.candidate.poste_vise} · {interviewPack.candidate.session_id ? sessions.find(s => s.id === interviewPack.candidate.session_id)?.intitule ?? 'Formation liee' : 'Candidature RH'}

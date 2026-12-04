@@ -13,6 +13,7 @@ import {
   UserCog,
   X,
   Workflow,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Settings2,
@@ -33,16 +34,15 @@ interface SidebarProps {
   onToggleCollapse?: () => void;
 }
 
-/** Numéros affichés dans le pipeline M1→M7. */
-const PIPELINE_STEPS: { id: MenuSection; label: string; icon: React.ReactNode; step?: string; urgent?: boolean }[] = [
+const PIPELINE_STEPS: { id: MenuSection; label: string; icon: React.ReactNode }[] = [
   { id: 'tableau_de_bord',   label: 'Tableau de bord',           icon: <LayoutDashboard size={18} /> },
-  { id: 'veille_marche',     label: 'Veille & Détection',         icon: <Search size={18} />,       step: 'M1' },
-  { id: 'opportunites_crm',  label: 'Opportunités · TDR · Offres',icon: <Zap size={18} />,          step: 'M2–M3' },
+  { id: 'veille_marche',     label: 'Veille & Détection',         icon: <Search size={18} /> },
+  { id: 'opportunites_crm',  label: 'Opportunités · TDR · Offres',icon: <Zap size={18} /> },
   { id: 'dossiers_formation',label: 'Dossiers de formation',      icon: <Workflow size={18} /> },
-  { id: 'formateurs_staff',  label: 'Formateurs & Staff',         icon: <GraduationCap size={18} />,step: 'M4' },
-  { id: 'sessions_groupes',  label: 'Sessions & Présences',       icon: <CalendarDays size={18} />, step: 'M4–M5' },
-  { id: 'espace_ia',         label: 'Espace IA · Validations',    icon: <BrainCircuit size={18} />, step: 'IA' },
-  { id: 'facturation_devis', label: 'Facturation & Devis',        icon: <ReceiptText size={18} />,  step: 'M7' },
+  { id: 'formateurs_staff',  label: 'Formateurs & Staff',         icon: <GraduationCap size={18} /> },
+  { id: 'sessions_groupes',  label: 'Sessions & Présences',       icon: <CalendarDays size={18} /> },
+  { id: 'espace_ia',         label: 'Espace IA · Validations',    icon: <BrainCircuit size={18} /> },
+  { id: 'facturation_devis', label: 'Facturation & Devis',        icon: <ReceiptText size={18} /> },
 ];
 
 const ADMIN_STEPS: { id: MenuSection; label: string; icon: React.ReactNode }[] = [
@@ -78,6 +78,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <button
         key={id}
         type="button"
+        aria-label={collapsed ? label : undefined}
         title={collapsed ? label : undefined}
         onClick={() => { onSelectSection(id); onClose(); }}
         aria-current={isActive ? 'page' : undefined}
@@ -95,7 +96,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         {/* label */}
         {!collapsed && (
-          <span className="flex-1 truncate text-sm text-left leading-tight">{label}</span>
+          <span className="min-w-0 flex-1 text-left text-sm leading-tight">{label}</span>
         )}
 
         {/* badge */}
@@ -120,6 +121,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const pipelineItems = PIPELINE_STEPS.filter(s => canAccessSection(currentRole, s.id));
   const adminItems = ADMIN_STEPS.filter(s => canAccessSection(currentRole, s.id));
+  const initials = authUser?.nom.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase() || '?';
 
   return (
     <aside
@@ -128,32 +130,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
       aria-hidden={!isOpen}
       inert={!isOpen}
       className={`fixed inset-y-0 left-0 z-40 flex h-[100dvh] shrink-0 select-none flex-col
-        border-r border-white/[0.06] bg-[#0A1628] text-white shadow-2xl
+        border-r border-white/[0.06] bg-brand-darkNavy text-white shadow-2xl
         transition-all duration-300 ease-in-out
-        md:sticky md:top-0 md:z-30 md:h-screen md:translate-x-0 md:shadow-none
+        md:sticky md:top-0 md:z-30 md:translate-x-0 md:shadow-none
         ${isOpen ? 'translate-x-0' : '-translate-x-full'}
         ${collapsed ? 'w-[68px]' : 'w-[260px]'}
       `}
     >
       {/* ── Header ── */}
-      <div className={`relative border-b border-white/[0.07] ${collapsed ? 'px-2 py-4' : 'px-4 py-4'}`}>
-        <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3 items-center'}`}>
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-xl shadow-black/40 ring-2 ring-white/60 p-1.5">
+      <div className={`relative shrink-0 border-b border-white/10 py-4 ${collapsed ? 'px-2' : 'px-4'}`}>
+        <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3'}`}>
+          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-white p-1 ring-1 ring-brand-gold/40">
             <img src="/logo_altiora_prest.png" alt="ALTIORA PREST" className="h-full w-full object-contain" />
           </div>
 
           {!collapsed && (
-            <div className="min-w-0 flex-1 flex flex-col items-center justify-center gap-0.5">
-              <div className="flex items-center gap-2">
-                <h1 className="font-extrabold text-[23px] tracking-tight leading-none">
-                  <span className="text-white">FORMA</span><span className="text-brand-gold">-IA</span>
-                </h1>
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              </div>
-              <p className="text-[10px] font-medium text-emerald-400/80 leading-tight">
-                Plateforme de Gestion de Formation
-              </p>
-            </div>
+            <h1 className="min-w-0 flex-1 text-[23px] font-extrabold leading-none tracking-tight">
+              <span className="text-white">FORMA</span><span className="text-brand-gold">-IA</span>
+            </h1>
           )}
 
           {/* Fermer mobile */}
@@ -167,31 +161,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
-        {/* Rôle & utilisateur */}
-        {!collapsed && authUser && (
-          <div className="mt-3 pt-3 border-t border-white/[0.07] flex items-center gap-2.5">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-gold to-amber-500 text-brand-darkNavy text-[12px] font-extrabold uppercase shadow-sm">
-              {authUser.nom.charAt(0)}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-bold text-white leading-tight">
-                {authUser.nom.length > 20 ? authUser.nom.split(' ').map((w: string) => w.charAt(0).toUpperCase() + '.').join(' ') : authUser.nom}
-              </div>
-              <div className="text-[10px] text-slate-400 font-medium">{ROLE_LABELS[currentRole]}</div>
-            </div>
-          </div>
-        )}
-
         {/* Bouton réduction desktop */}
         {onToggleCollapse && (
           <button
             type="button"
             onClick={onToggleCollapse}
             aria-label={collapsed ? 'Développer la barre latérale' : 'Réduire la barre latérale'}
-            className={`hidden md:flex absolute -right-3 top-1/2 -translate-y-1/2
-              h-6 w-6 items-center justify-center rounded-full
-              border border-white/15 bg-[#0A1628] text-slate-400
-              shadow-md transition-all hover:bg-brand-gold hover:text-brand-darkNavy hover:border-brand-gold`}
+            title={collapsed ? 'Développer la barre latérale' : 'Réduire la barre latérale'}
+            className="absolute -right-3.5 top-1/2 hidden size-7 -translate-y-1/2 items-center justify-center
+              rounded-full border border-brand-gold/45 bg-brand-darkNavy text-brand-gold shadow-md transition-colors
+              hover:bg-brand-gold hover:text-brand-darkNavy focus-visible:outline-2 focus-visible:outline-brand-gold md:flex"
           >
             {collapsed ? <ChevronRight size={13} /> : <ChevronLeft size={13} />}
           </button>
@@ -199,12 +178,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* ── Navigation ── */}
-      <div className={`flex-1 overflow-y-auto py-3 custom-scrollbar ${collapsed ? 'px-2' : 'px-2'}`}>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3 custom-scrollbar">
 
         {/* Label section */}
         {!collapsed && (
           <div className="mb-2 px-2">
-            <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-slate-600">
+            <span className="text-[10px] font-bold tracking-[0.12em] uppercase text-slate-400">
               Pipeline formation
             </span>
           </div>
@@ -213,11 +192,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Entrées pipeline */}
         <div className="space-y-0.5">
           {pipelineItems.map((step) => {
-            const isEspaceIA = step.id === 'espace_ia';
-            const badge = isEspaceIA
-              ? (pendingReviewCount > 0 ? `${pendingReviewCount} à valider` : step.step)
-              : step.step;
-            const urgent = isEspaceIA && pendingReviewCount > 0;
+            const urgent = step.id === 'espace_ia' && pendingReviewCount > 0;
+            const badge = urgent ? `${pendingReviewCount} à valider` : undefined;
             return (
               <div key={step.id} className="relative">
                 {navBtn(step.id, step.label, step.icon, badge, urgent)}
@@ -234,21 +210,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <button
                   type="button"
                   onClick={() => setAdminOpen(o => !o)}
-                  className="flex w-full items-center gap-2 px-2 py-1.5 group"
+                  aria-expanded={adminOpen}
+                  aria-controls="sidebar-admin-links"
+                  className="flex w-full items-center gap-3 rounded-xl bg-white/5
+                    px-3 py-2.5 text-left text-white transition-colors hover:bg-white/10
+                    focus-visible:outline-2 focus-visible:outline-brand-gold"
                 >
-                  <div className="flex-1 h-px bg-white/[0.07]" />
-                  <span className="flex items-center gap-1 text-[10px] font-bold tracking-[0.1em] uppercase text-slate-600 group-hover:text-slate-400 transition-colors whitespace-nowrap">
-                    <Settings2 size={10} />
-                    Administration
-                    <ChevronRight size={10} className={`transition-transform ${adminOpen ? 'rotate-90' : ''}`} />
+                  <Settings2 size={17} className="shrink-0 text-brand-gold" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold leading-tight">Administration</span>
+                    <span className="block text-[11px] text-slate-300">
+                      {adminItems.length} {adminItems.length === 1 ? 'rubrique' : 'rubriques'}
+                    </span>
                   </span>
-                  <div className="flex-1 h-px bg-white/[0.07]" />
+                  <ChevronDown size={17} aria-hidden="true"
+                    className={`shrink-0 text-brand-gold motion-safe:transition-transform ${adminOpen ? 'rotate-180' : ''}`} />
                 </button>
-                {adminOpen && (
-                  <div className="mt-0.5 space-y-0.5">
-                    {adminItems.map(s => navBtn(s.id, s.label, s.icon))}
-                  </div>
-                )}
+                <div id="sidebar-admin-links" hidden={!adminOpen} className="mt-1 space-y-0.5 pl-2">
+                  {adminItems.map(s => navBtn(s.id, s.label, s.icon))}
+                </div>
               </>
             ) : (
               <div className="mt-2 pt-2 border-t border-white/[0.07] space-y-0.5">
@@ -265,14 +245,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* ── Pied de page ── */}
       {onLogout && (
-        <div className={`border-t border-white/[0.07] p-2`}>
+        <div className="shrink-0 space-y-1.5 border-t border-white/10 bg-black/15 p-2">
+          {authUser && !collapsed && (
+            <div className="flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2.5" title={authUser.nom}>
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-gold/15 text-xs font-bold text-brand-gold" aria-hidden="true">
+                {initials}
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-xs font-bold leading-tight text-white">{authUser.nom}</div>
+                <div className="text-[11px] text-slate-300">{ROLE_LABELS[currentRole]}</div>
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={onLogout}
+            aria-label={collapsed ? 'Se déconnecter' : undefined}
             title={collapsed ? 'Se déconnecter' : undefined}
-            className={`flex w-full items-center rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-500
-              transition-colors hover:bg-red-500/10 hover:text-red-400
-              focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400
+            className={`flex w-full items-center rounded-xl border border-white/10 px-3 py-2.5 text-xs font-semibold text-slate-200
+              transition-colors hover:border-brand-error/40 hover:bg-brand-error/10 hover:text-red-200
+              focus-visible:outline-2 focus-visible:outline-brand-gold
               ${collapsed ? 'justify-center' : 'justify-between gap-3'}`}
           >
             {!collapsed && <span>Se déconnecter</span>}

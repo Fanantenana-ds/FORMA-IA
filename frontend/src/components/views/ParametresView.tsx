@@ -1,3 +1,4 @@
+import { PageHeader } from '../PageHeader';
 import React from 'react';
 import { ArrowLeft, Cpu, Settings2 } from 'lucide-react';
 import { LLMConfigPanel } from './LLMConfigPanel';
@@ -14,48 +15,19 @@ export const ParametresView: React.FC<ParametresViewProps> = ({ authUser, onBack
   return (
     <div className="w-full space-y-6 animate-in fade-in duration-300">
 
-      {/* ── En-tête style pipeline (navy gradient) ── */}
-      <div className="w-full overflow-hidden rounded-2xl shadow-lg">
-        <div
-          className="relative px-6 py-6 text-white"
-          style={{ background: 'linear-gradient(135deg, #06132F 0%, #0B1F4D 60%, #0d2460 100%)' }}
-        >
-          {/* Cercles décoratifs */}
-          <div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full border border-brand-gold/20" />
-          <div className="pointer-events-none absolute -right-4 -top-4 h-24 w-24 rounded-full border border-brand-gold/15" />
-
-          <div className="relative flex items-start justify-between gap-4">
-            {/* Icône + titre */}
-            <div className="flex items-center gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-brand-gold/30 bg-brand-gold/15 text-brand-gold">
-                <Settings2 size={22} />
-              </div>
-              <div>
-                {/* Badge étape */}
-                <div className="mb-1.5 inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/80">
-                  Configuration
-                </div>
-                <h1 className="text-2xl font-extrabold leading-tight text-white">
-                  Paramètres
-                </h1>
-                <p className="mt-1 text-sm text-white/60">
-                  Configuration de la plateforme FORMA-IA
-                </p>
-              </div>
-            </div>
-
-            {/* Bouton Retour — à droite */}
-            <button
-              type="button"
-              onClick={onBack}
-              className="shrink-0 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
-            >
-              <ArrowLeft size={14} />
-              Retour
-            </button>
-          </div>
-        </div>
-      </div>
+      <PageHeader image="ia"
+        icon={<Settings2 size={22} />}
+        badge="Configuration"
+        title="Paramètres"
+        subtitle="Configuration de la plateforme FORMA-IA"
+        actions={
+          <button type="button" onClick={onBack}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20">
+            <ArrowLeft size={14} />
+            Retour
+          </button>
+        }
+      />
 
       {/* ── Config LLM — plein écran ── */}
       {isAdmin ? (

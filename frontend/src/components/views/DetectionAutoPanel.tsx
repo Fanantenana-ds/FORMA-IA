@@ -426,7 +426,7 @@ export const DetectionAutoPanel: React.FC<DetectionAutoPanelProps> = ({ canTrigg
                   : <CheckCircle2 size={18} className="text-white" />}
               </div>
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Agent IA · Veille Marché M1</p>
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Agent IA · Veille marché</p>
                 <p className="text-sm font-bold text-[#11162A] mt-0.5">{streamStage}</p>
               </div>
             </div>

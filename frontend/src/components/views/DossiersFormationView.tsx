@@ -11,12 +11,15 @@ import type { DevisFacture, Formateur, MenuSection, OpportuniteCRM, Session } fr
 
 type Props = {
   opportunites: OpportuniteCRM[];
+  trackedDossierId?: string;
+  onTrackDossier?: (opportunityId: string) => void;
   sessions: Session[];
   formateurs: Formateur[];
   factures: DevisFacture[];
   onRefreshData: () => void;
   onNavigateTo: (section: MenuSection) => void;
   canManagePreparation: boolean;
+  onShowPipeline?: () => void;
   onOpenNewInvoice?: (sessionId?: string, montantHT?: number, client?: string) => void;
 };
 type Dossier = { key: string; opportunity?: OpportuniteCRM; session?: Session };
@@ -55,7 +58,7 @@ const formatDate = (value?: string) => {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('fr-FR');
 };
 
-export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions, formateurs, factures, onRefreshData, onNavigateTo, canManagePreparation, onOpenNewInvoice }) => {
+export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions, formateurs, factures, onRefreshData, onNavigateTo, canManagePreparation, onOpenNewInvoice, onShowPipeline, trackedDossierId, onTrackDossier }) => {
   const [selectedKey, setSelectedKey] = useState('');
   const [filter, setFilter] = useState('');
   const [offers, setOffers] = useState<any[]>([]);
@@ -100,17 +103,28 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
   }, [opportunites, sessions]);
 
   useEffect(() => {
-    if (!dossiers.length) { setSelectedKey(''); return; }
-    if (!dossiers.some(dossier => dossier.key === selectedKey)) setSelectedKey(dossiers[0].key);
-  }, [dossiers, selectedKey]);
+    setSelectedKey(previous => {
+      const selected = dossiers.find(dossier => dossier.key === previous);
+      const tracked = trackedDossierId && dossiers.find(dossier => dossier.opportunity?.id === trackedDossierId);
+      if (tracked && selected?.opportunity?.id !== trackedDossierId) return tracked.key;
+      return selected?.key ?? dossiers[0]?.key ?? '';
+    });
+  }, [dossiers, trackedDossierId]);
 
   const selected = dossiers.find(dossier => dossier.key === selectedKey);
+  const selectDossier = (dossier: Dossier) => {
+    setSelectedKey(dossier.key);
+    if (dossier.opportunity) onTrackDossier?.(dossier.opportunity.id);
+  };
 
   useEffect(() => listenForVoiceAction(['ouvrir_dossier_vocal'], ({ prefill }) => {
     const matches = dossiers.filter(dossier => dossier.opportunity?.id === prefill.opportunityId);
     const match = matches.length === 1 ? matches[0] : matches.find(dossier => dossier.session?.id === prefill.sessionId);
-    if (match) setSelectedKey(match.key);
-  }), [dossiers]);
+    if (match) {
+      setSelectedKey(match.key);
+      if (match.opportunity) onTrackDossier?.(match.opportunity.id);
+    }
+  }), [dossiers, onTrackDossier]);
   useEffect(() => {
     setOffers([]);
     setSelectedOfferId('');
@@ -248,7 +262,10 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
   }, [selectedKey, suggestedTrainerRate, suggestedRoomRate]);
   const trainer = session ? formateurs.find(item => item.id === session.formateurId) : undefined;
   const invoices = session ? factures.filter(invoice => invoice.sessionId === session.id) : [];
-  const indexedSupportCount = supports.filter(item => String(item.statut ?? '').toLowerCase() === 'indexe').length;
+  const pedagogicalSupports = supports.filter(item => item.collection === 'support');
+  const indexedSupportCount = pedagogicalSupports.filter(item =>
+    ['indexe', 'deja_indexe'].includes(item.statut) && Number(item.nb_chunks) > 0
+  ).length;
   const eligibleList = asArray(eligibility?.participants ?? eligibility?.data?.participants ?? eligibility?.eligibles);
   const attendanceKnown = eligibility != null && (eligibility?.success !== false);
   const eligibleCount = Number(eligibility?.total_eligible ?? eligibility?.eligible ?? eligibleList.filter((item: any) => item.eligible ?? item.eligibilite === 'eligible').length);
@@ -264,18 +281,18 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
     { title: 'Formateur', detail: session ? trainer ? `${trainer.prenom ?? ''} ${trainer.nom}`.trim() : session.formateur !== 'À définir' ? `${session.formateur} · identifiant formateur non résolu` : 'Aucun formateur affecté à la session.' : 'À renseigner lors de la préparation de la session.', state: trainer || (session && session.formateur !== 'À définir') ? 'done' : session ? 'pending' : 'future' },
     { title: 'Session', detail: session ? `${session.intitule} · ${formatDate(session.dateDebut)} · ${session.lieu ?? 'Lieu à confirmer'} · ${session.statut}` : 'La session de formation n’est pas encore créée ou rattachée.', state: session ? 'done' : selected.opportunity ? 'pending' : 'warning' },
     { title: 'Participants inscrits', detail: session ? participants.length ? `${participants.length} participant(s) rattaché(s) à cette session.` : 'Aucun participant inscrit pour le moment.' : 'Disponible après création de la session.', state: session && participants.length > 0 ? 'done' : session ? 'pending' : 'future' },
-    { title: 'Supports pédagogiques · RAG', detail: session ? supports.length ? `${indexedSupportCount}/${supports.length} support(s) indexé(s) et exploitable(s) par le RAG.` : 'Aucun support pédagogique rattaché à cette session.' : 'Disponible après création de la session.', state: session && supports.length > 0 && indexedSupportCount === supports.length ? 'done' : session ? 'pending' : 'future', cible: 'espace_ia' as const },
-    { title: 'Présences et attestations', detail: session ? attendanceKnown ? `${eligibleCount} participant(s) éligible(s) selon le retour M6${attestations ? ` · attestation(s) ${statusLabel(attestations.status).toLowerCase()}` : ''}` : 'Éligibilité non chargée ou aucune donnée de présence disponible.' : 'Disponible après la formation.', state: attestations?.status === 'approved' ? 'done' : attendanceKnown ? 'pending' : 'future', reviewId: reviewId(attestations) },
+    { title: 'Supports pédagogiques · RAG', detail: session ? pedagogicalSupports.length ? `${indexedSupportCount}/${pedagogicalSupports.length} support(s) indexé(s) et exploitable(s) par le RAG.` : 'Aucun support pédagogique rattaché à cette session.' : 'Disponible après création de la session.', state: session && indexedSupportCount > 0 ? 'done' : session ? 'pending' : 'future', cible: 'espace_ia' as const },
+    { title: 'Présences et attestations', detail: session ? attendanceKnown ? `${eligibleCount} participant(s) éligible(s) selon le contrôle des présences${attestations ? ` · attestation(s) ${statusLabel(attestations.status).toLowerCase()}` : ''}` : 'Éligibilité non chargée ou aucune donnée de présence disponible.' : 'Disponible après la formation.', state: attestations?.status === 'approved' ? 'done' : attendanceKnown ? 'pending' : 'future', reviewId: reviewId(attestations) },
     { title: 'Rapport final', detail: report ? `${statusLabel(report.status)} · ${report.summary ?? report.review_id}` : session ? 'Aucun rapport final relié à cette session.' : 'Disponible après la formation.', state: report?.status === 'approved' ? 'done' : report ? 'pending' : session?.statut === 'Terminée' ? 'pending' : 'future', reviewId: reviewId(report) },
     { title: 'Facturation', detail: session ? invoices.length ? `${invoices.length} document(s) de facturation lié(s) à la session · cliquez pour voir` : 'Aucune facture liée à cette session. Créez-en une depuis ici.' : 'Disponible après création de la session.', state: invoices.length ? 'done' : session ? 'pending' : 'future', action: (!invoices.length && session?.statut === 'Terminée' && canManagePreparation) ? 'creer_facture' : undefined, cible: invoices.length ? 'facturation_devis' as const : undefined },
   ] : [];
 
   const reviewParCle: Record<string, Review | undefined> = {
     tdr: tdrReview, offre_technique: technicalReview, offre_financiere: financialReview,
-    preparation: preparationReview, attestations,
+    preparation: preparationReview,
   };
   // Étapes dont l'état ne peut être calculé que côté client (données non trackées par le backend)
-  const clientOnlyTitles = new Set(['Supports pédagogiques · RAG', 'Rapport final']);
+  const clientOnlyTitles = new Set(['Rapport final']);
   const serverStages: Stage[] | null = dossierEtat?.etapes && (!selected?.session || dossierEtat.session_id === selected.session.id)
     ? [
       ...dossierEtat.etapes
@@ -476,9 +493,9 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
 
   return (
     <div className="space-y-5">
-      <PageHeader
+      <PageHeader image="planning"
         icon={<Workflow size={22} />}
-        badge="Pipeline M1 -> M7"
+        badge="Parcours de formation"
         title="Dossiers de formation"
         subtitle="Suivez chaque dossier de l’opportunite jusqu’au rapport final — offres IA, budget calcule, emploi du temps planifie."
         actions={
@@ -487,6 +504,16 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
           </button>
         }
       />
+      {onShowPipeline && (
+        <button
+          type="button"
+          onClick={onShowPipeline}
+          className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-navy/15 bg-white px-3 text-sm font-semibold text-brand-navy transition-colors hover:border-brand-gold hover:bg-brand-gold/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy"
+        >
+          <Workflow size={16} aria-hidden="true" />
+          Afficher la barre d’avancement
+        </button>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 -mt-2">
         <Metric icon={<BriefcaseBusiness size={17} />} label="Opportunités" value={opportunites.length} />
         <Metric icon={<GraduationCap size={17} />} label="Sessions créées" value={sessions.length} />
@@ -511,7 +538,7 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
               const miniSteps = [hasOpportunity, hasSession, Boolean(dossier.opportunity?.etape && dossier.opportunity.etape !== 'Détectée')];
               const miniDone = miniSteps.filter(Boolean).length;
               const miniTotal = miniSteps.length;
-              return <button key={dossier.key} onClick={() => setSelectedKey(dossier.key)} className={`mb-1 w-full rounded-xl border p-3 text-left transition ${active ? 'border-brand-gold/70 bg-brand-gold/10' : 'border-transparent hover:border-slate-200 hover:bg-slate-50'}`}>
+              return <button key={dossier.key} onClick={() => selectDossier(dossier)} className={`mb-1 w-full rounded-xl border p-3 text-left transition ${active ? 'border-brand-gold/70 bg-brand-gold/10' : 'border-transparent hover:border-slate-200 hover:bg-slate-50'}`}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="truncate text-sm font-bold text-slate-900">{title}</div>
@@ -731,7 +758,7 @@ export const DossiersFormationView: React.FC<Props> = ({ opportunites, sessions,
                 <InfoCard icon={<BriefcaseBusiness size={16} />} label="Opportunité" value={selected.opportunity?.id ?? 'Non rattachée'} />
                 <InfoCard icon={<GraduationCap size={16} />} label="Session" value={session?.id ?? 'Pas encore créée'} />
                 <InfoCard icon={<Users size={16} />} label="Participants" value={session ? `${participants.length} inscrit(s)` : 'Après création de session'} />
-                <InfoCard icon={<BookOpen size={16} />} label="Supports indexés" value={session ? `${supports.filter(item => item.statut === 'indexe').length}/${supports.length}` : 'Après création de session'} />
+                <InfoCard icon={<BookOpen size={16} />} label="Supports indexés" value={session ? `${indexedSupportCount}/${pedagogicalSupports.length}` : 'Après création de session'} />
                 <InfoCard icon={<FileText size={16} />} label="Facturation" value={session ? `${invoices.length} document(s)` : 'Après création de session'} />
                 {session && eligibility && <div className="rounded-xl border border-slate-200 bg-slate-50 p-3"><div className="text-xs font-semibold text-slate-500">Éligibilité attestations</div><div className="mt-1 text-lg font-bold text-slate-900">{Number.isFinite(eligibleCount) ? eligibleCount : '—'} <span className="text-sm font-medium text-slate-500">éligible(s)</span></div></div>}
                 <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-3 text-xs leading-5 text-blue-900"><strong>Traçabilité :</strong> un élément n’est ajouté au dossier que si son opportunité ou sa session correspond par identifiant. Les ressemblances de titre ou de client ne créent pas de faux rattachement.</div>

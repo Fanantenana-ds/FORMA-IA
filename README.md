@@ -249,9 +249,9 @@ Objectifs CDC : précision > 85 % ✅ · extraction > 90 % ❌ (organisme jamais
 
 ### Démonstration M1 (`DEMO_MODE=true`)
 
-Le fichier `app/services/veille/opportunites_demo_reelles.json` contient 10 avis publics archivés et vérifiés, capturés le **28/10/2026**. Chaque fiche sépare la date de publication, la date de capture et la date limite, avec la référence et le lien vers l’avis source. Le statut à la capture reste conservé ; le statut courant est recalculé au lancement.
+Le fichier `app/services/veille/opportunites_demo_reelles.json` contient 15 avis publics avec leurs références, leurs dates de publication et de capture, ainsi que leurs échéances et leurs sources. Le statut courant est recalculé lorsque les avis sont chargés.
 
-Avec `DEMO_MODE=true`, `POST /api/v1/ia/veille/detecter`, `POST /api/v1/ia/veille/rechercher` et le flux `GET /api/v1/ia/veille/detecter/stream` affichent des opportunités de démonstration sans appeler Tavily ou Groq. Ils utilisent les avis archivés actifs ; si aucun n’est actif, ils affichent le pool synthétique marqué comme fictif. Le seuil de score ne les écarte pas et les fiches fictives ne sont jamais enregistrées automatiquement. Redémarrez le backend après avoir modifié `.env`, car le mode est chargé au démarrage.
+Avec `DEMO_MODE=true`, `POST /api/v1/ia/veille/detecter`, `POST /api/v1/ia/veille/rechercher` et le flux `GET /api/v1/ia/veille/detecter/stream` affichent les avis publics archivés, ouverts ou clôturés, sans appel à Tavily ou Groq ni enregistrement automatique. Pour une démonstration locale, utilisez aussi `VEILLE_AUTO_ENABLED=false` afin de suspendre la veille réelle planifiée. Redémarrez le backend après avoir modifié `.env`, car le mode est chargé au démarrage.
 
 Corrections critiques notables : seuil de 80 % non revérifié (M6), TDR envoyé sans HITL (M2), benchmark M1 qui polluait la base, route `/documents` non montée (404 partout), `parse_budget('5M Ar')` → 5 au lieu de 5 000 000, champ `date` qui masquait son propre type dans deux schémas (PATCH de date toujours refusé), doublon des modèles `projets/salles/edt_sessions/budgets_formation`, chunks RAG indexés en double (12/10).
 
@@ -267,9 +267,12 @@ python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env      # puis remplacer chaque CHANGE_ME
-alembic upgrade head
+python -m alembic upgrade head --tag bootstrap  # première installation
 python -m uvicorn app.main:app --reload --port 8000
 ```
+
+Pour une base déjà suivie par Alembic, les mises à jour utilisent `python -m alembic upgrade head`.
+L'initialisation crée le schéma courant sur une base vide et enregistre sa révision. Si la base possède déjà les tables créées par le backend, elle enregistre la révision après avoir comparé leur structure aux modèles. L'extension `vector` doit être disponible sur le serveur et doit être activée au préalable par un administrateur si le compte de migration ne peut pas la créer.
 
 - Swagger : `http://localhost:8000/api/docs`
 - Deux authentifications dans Swagger : **JWT** (routes Backend, ex. `/documents/upload`) et **jeton interne `SHARED_INTERNAL_TOKEN`** (routes `/ia/*`).

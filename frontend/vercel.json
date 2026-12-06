@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/inscription-publique/:token",
+      "destination": "/index.html"
+    }
+  ]
+}

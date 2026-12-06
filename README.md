@@ -267,11 +267,16 @@ python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env      # puis remplacer chaque CHANGE_ME
+New-Item -ItemType Directory -Path data/rag -Force | Out-Null
+if (-not (Test-Path data/rag/catalogue_formations.yaml)) {
+    Copy-Item app/config/catalogue_formations.example.yaml data/rag/catalogue_formations.yaml
+}
 python -m alembic upgrade head --tag bootstrap  # première installation
 python -m uvicorn app.main:app --reload --port 8000
 ```
 
 Pour une base déjà suivie par Alembic, les mises à jour utilisent `python -m alembic upgrade head`.
+Le catalogue RAG peut être initialisé avec le modèle vide ci-dessus. Pour reprendre un catalogue existant, restaurer son fichier `data/rag/catalogue_formations.yaml` avec ses règles de confidentialité.
 L'initialisation crée le schéma courant sur une base vide et enregistre sa révision. Si la base possède déjà les tables créées par le backend, elle enregistre la révision après avoir comparé leur structure aux modèles. L'extension `vector` doit être disponible sur le serveur et doit être activée au préalable par un administrateur si le compte de migration ne peut pas la créer.
 
 - Swagger : `http://localhost:8000/api/docs`

@@ -77,7 +77,7 @@ function renderMarkdown(rawText: string): string {
     .replace(/^(.+)/, '<p class="text-[14px] leading-[1.75] text-slate-800">$1')
     + '</p>';
 }
-import { AlertCircle, Archive, Award, Check, CheckCheck, Copy, Download, Eye, FileText, Loader2, MessageCircle, Paperclip, Pencil, PlusCircle, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload, X, Zap } from 'lucide-react';
+import { AlertCircle, Archive, Award, Check, CheckCheck, Copy, Download, Eye, FileText, Loader2, MessageCircle, PanelLeftOpen, Paperclip, Pencil, PlusCircle, Send, ShieldCheck, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload, X, Zap } from 'lucide-react';
 import { apiService } from '../../services/api';
 import { MenuSection } from '../../types';
 
@@ -1089,7 +1089,12 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
     { id: 'chat', label: 'Chat documentaire', icon: <MessageCircle size={15} /> },
     ...(!readOnly ? [{ id: 'config_llm' as const, label: 'Config LLM', icon: <Zap size={15} /> }] : []),
   ];
-  return <div className="space-y-6 animate-in fade-in duration-300">
+  const chatSession = sessions.find(item => item.id === sessionId);
+  const chatModules: string[] = chatSession?.modules ?? [];
+  const chatSelectClass = 'block h-11 w-full min-w-0 truncate rounded-xl border border-white/20 bg-white/8 px-3 text-sm font-semibold text-white outline-none focus-visible:ring-2 focus-visible:ring-brand-gold';
+  const chatFilterLabelClass = 'grid min-w-0 grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-2 text-xs font-semibold text-white/70 @lg:grid-cols-1 @lg:gap-1';
+
+  return <div className="@container min-w-0 space-y-6 animate-in fade-in duration-300">
     <ConfirmDialog {...dialogProps} />
     <PageHeader image="ia"
       icon={<Zap size={22} />}
@@ -1474,11 +1479,11 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
     </div>}
 
     {tab === 'chat' && (
-      <div className={`grid gap-4 ${sidebarOpen ? 'lg:grid-cols-[260px_minmax(0,1fr)]' : ''}`}>
+      <div className={`grid min-w-0 grid-cols-1 gap-4 ${sidebarOpen ? '@4xl:grid-cols-[240px_minmax(0,1fr)]' : ''}`}>
 
         {/* ── Sidebar conversations ── */}
         {sidebarOpen && (
-          <aside className="flex flex-col gap-0 h-fit rounded-2xl overflow-hidden border border-slate-200 shadow-sm"
+          <aside aria-label="Conversations" className="flex h-fit min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 shadow-sm"
             style={{ background: 'linear-gradient(180deg, #0B1F4D 0%, #06132F 100%)' }}>
             {/* Header sidebar */}
             <div className="px-4 pt-4 pb-3 border-b border-white/10">
@@ -1488,8 +1493,9 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
                 </h3>
                 <div className="flex items-center gap-1">
                   {conversationsLoading && <Loader2 size={12} className="animate-spin text-white/40" />}
-                  <button type="button" onClick={() => setSidebarOpen(false)} title="Masquer le panneau" className="p-1.5 rounded-lg text-white/30 hover:text-white/80 hover:bg-white/10 transition">
-                    <X size={13} />
+                  <button type="button" onClick={() => setSidebarOpen(false)} aria-label="Masquer les conversations" title="Masquer les conversations"
+                    className="grid size-9 place-items-center rounded-lg text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-brand-gold">
+                    <X size={16} aria-hidden="true" />
                   </button>
                 </div>
               </div>
@@ -1500,12 +1506,11 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
               </button>
             </div>
             {/* Liste conversations */}
-            <div className="px-3 pb-3 space-y-1 max-h-[420px] overflow-y-auto">
+            <div className="max-h-44 space-y-1 overflow-y-auto px-3 pb-3 @4xl:max-h-[420px]">
               {ragConversations.length === 0 && !conversationsLoading && (
                 <div className="py-6 text-center">
                   <MessageCircle size={22} className="mx-auto mb-2 text-white/20" />
-                  <p className="text-[11px] text-white/30">Aucune discussion pour le moment.</p>
-                  <p className="text-[10px] text-white/20 mt-0.5">Posez votre première question ci-contre.</p>
+                  <p className="text-[11px] text-white/65">Aucune conversation pour le moment.</p>
                 </div>
               )}
               {ragConversations.map((conv: any) => (
@@ -1540,58 +1545,49 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
                 </div>
               ))}
             </div>
-            <div className="px-4 pb-3 text-[10px] text-white/20 border-t border-white/8 pt-2">Max 20 conversations conservées.</div>
+            <div className="border-t border-white/10 px-4 pb-3 pt-2 text-[10px] text-white/55">Max 20 conversations conservées.</div>
           </aside>
         )}
 
         {/* ── Zone de chat principale premium ── */}
-        <section className="flex flex-col rounded-2xl border border-slate-200 shadow-sm overflow-hidden bg-white" style={{ minHeight: 560 }}>
+        <section aria-label="Assistant documentaire" className="@container flex min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" style={{ minHeight: 560 }}>
 
           {/* Header chat — fond navy */}
-          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+          <div className="grid gap-2.5 px-4 py-3 @lg:gap-3 @lg:px-5 @lg:py-4"
             style={{ background: 'linear-gradient(135deg, #0B1F4D 0%, #06132F 100%)', borderBottom: '1px solid rgba(255,255,255,0.08)' }}>
-            <div className="flex items-center gap-3 min-w-0">
-              {/* Bouton toggle sidebar */}
+            <div className="flex min-w-0 items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg border border-brand-gold/30 bg-brand-gold/15 text-brand-gold">
+                  <MessageCircle size={16} />
+                </div>
+                <h2 className="text-sm font-extrabold leading-tight tracking-tight text-white @lg:text-base">Assistant documentaire</h2>
+              </div>
               {!sidebarOpen && (
-                <button type="button" onClick={() => setSidebarOpen(true)} title="Afficher les conversations"
-                  className="flex items-center gap-1.5 shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all"
-                  style={{ background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.3)', color: '#D4AF37' }}>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+                <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Afficher les conversations" title="Afficher les conversations"
+                  className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-brand-gold/30 bg-brand-gold/10 px-2.5 text-xs font-semibold text-brand-gold transition hover:bg-brand-gold/20 focus-visible:outline-2 focus-visible:outline-brand-gold">
+                  <PanelLeftOpen size={16} aria-hidden="true" />
+                  <span className="hidden @sm:inline">Conversations</span>
                 </button>
               )}
-              <div className="min-w-0">
-              <div className="flex items-center gap-2 mb-0.5">
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: 'rgba(212,175,55,0.15)', border: '1px solid rgba(212,175,55,0.3)' }}>
-                  <MessageCircle size={14} style={{ color: '#D4AF37' }} />
-                </div>
-                <h2 className="font-extrabold text-sm text-white tracking-tight">Assistant documentaire</h2>
-                <div className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" style={{ background: '#D4AF37' }} />
-                  <span className="relative inline-flex h-2 w-2 rounded-full" style={{ background: '#D4AF37' }} />
-                </div>
-              </div>
-              <p className="text-[11px] text-white/40 pl-9">
-                {sessionId
-                  ? `Session : ${sessions.find((item: any) => item.id === sessionId)?.titre ?? sessionId}${chatModule ? ` · ${chatModule}` : ''}`
-                  : trainerMode ? 'Choisissez une session qui vous est affectée.' : 'Catalogue, inventaire et synthèses disponibles — choisissez une session pour son contenu.'}
-              </p>
-              </div>
             </div>
-            <div className="flex flex-col gap-1.5 sm:items-end">
-              <select required={trainerMode} value={sessionId}
-                onChange={e => { const id = e.target.value; setSessionId(id); setFormationCode(sessions.find((item: any) => item.id === id)?.formation_code ?? ''); setChatModule(''); }}
-                className="px-3 py-2 rounded-lg text-xs font-semibold text-white/90 outline-none focus:ring-1 focus:ring-brand-gold/50"
-                style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)' }}>
-                <option value="" style={{ background: '#0B1F4D' }}>{trainerMode ? 'Choisir ma session' : 'Toutes les sessions'}</option>
-                {sessions.map((item: any) => <option key={item.id} value={item.id} style={{ background: '#0B1F4D' }}>{item.titre}{item.formation_code ? ` — ${item.formation_code}` : ''}</option>)}
-              </select>
-              {sessionId && (sessions.find((item: any) => item.id === sessionId)?.modules?.length ?? 0) > 0 && (
-                <select value={chatModule} onChange={e => setChatModule(e.target.value)}
-                  className="px-3 py-2 rounded-lg text-xs font-semibold text-white/90 outline-none"
-                  style={{ background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)' }}>
-                  <option value="" style={{ background: '#0B1F4D' }}>Tous les modules</option>
-                  {sessions.find((item: any) => item.id === sessionId)?.modules.map((name: string) => <option key={name} value={name} style={{ background: '#0B1F4D' }}>{name}</option>)}
+            <div className={`grid min-w-0 grid-cols-1 gap-2.5 ${chatModules.length > 0 ? '@lg:grid-cols-[minmax(0,1fr)_minmax(0,0.45fr)]' : ''}`}>
+              <label className={chatFilterLabelClass}>
+                Session
+                <select required={trainerMode} value={sessionId} title={chatSession?.titre}
+                  onChange={e => { const id = e.target.value; setSessionId(id); setFormationCode(sessions.find(item => item.id === id)?.formation_code ?? ''); setChatModule(''); }}
+                  className={chatSelectClass}>
+                  <option value="" className="bg-brand-navy">{trainerMode ? 'Choisir ma session' : 'Toutes les sessions'}</option>
+                  {sessions.map(item => <option key={item.id} value={item.id} className="bg-brand-navy">{item.titre}{item.formation_code ? ` — ${item.formation_code}` : ''}</option>)}
                 </select>
+              </label>
+              {chatModules.length > 0 && (
+                <label className={chatFilterLabelClass}>
+                  Module
+                  <select value={chatModule} title={chatModule || undefined} onChange={e => setChatModule(e.target.value)} className={chatSelectClass}>
+                    <option value="" className="bg-brand-navy">Tous les modules</option>
+                    {chatModules.map(name => <option key={name} value={name} className="bg-brand-navy">{name}</option>)}
+                  </select>
+                </label>
               )}
             </div>
           </div>
@@ -1599,8 +1595,8 @@ export const EspaceIAView: React.FC<{ readOnly?: boolean; trainerMode?: boolean;
           {/* Zone messages */}
           <div className="flex-1 overflow-y-auto px-5 py-5 space-y-5" style={{ minHeight: 320, maxHeight: 480, background: '#F8F9FB' }}>
             {messages.length === 0 && (
-              <div className="flex flex-col items-center justify-center h-full py-16 text-center">
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl"
+              <div className="flex min-h-full flex-col items-center justify-center py-8 text-center @lg:py-16">
+                <div className="mb-4 flex size-16 shrink-0 items-center justify-center rounded-2xl"
                   style={{ background: 'linear-gradient(135deg, #0B1F4D, #06132F)', boxShadow: '0 8px 32px rgba(11,31,77,0.25)' }}>
                   <MessageCircle size={28} className="text-white/80" />
                 </div>
